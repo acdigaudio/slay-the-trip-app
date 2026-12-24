@@ -7,14 +7,13 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 | Folder | What it is |
 |---|---|
 | chaperone | The chaperone app |
+| student | The student app |
 | tools, tests | For working on the apps. Not published. |
-
-
-
 
 ## How it works with no signal
 
 - `sw.js` saves the screens on the phone. `app.js` saves the trip data in the phone's browser storage and refreshes it whenever there's signal.
+- Both apps share one web address, so each keeps its saved data under its own names.
 - The bottom of the Home screen says **Saved on this phone. Opens without signal.** once both are saved.
 - An iPhone keeps a Home Screen app's storage separate from Safari's. After adding the app to the Home Screen, open it from the icon once on wifi.
 - Games and the weather need signal.

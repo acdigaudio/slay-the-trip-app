@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "styles": "node tools/build-styles.js",
-    "test": "node tests/chaperone.test.js"
+    "test": "node tests/chaperone.test.js && node tests/student.test.js"
   },
   "devDependencies": {
     "playwright": "^1.50.0",

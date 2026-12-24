@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>HMS in DC - Student Portal</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <!-- What this page may load and talk to. Add a site here before using it. Scripts inside the HTML (onclick="...") don't run: use data-do. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self' https://www.hanoverschools.org; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="HMS in DC">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="preload" href="fonts/icons.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900 overflow-x-hidden">
+
+    <div id="app-loading" class="fixed inset-0 z-[99998] bg-[#0f172a] flex flex-col items-center justify-center transition-opacity duration-500">
+        <div class="flex flex-col items-center">
+            <div class="w-16 h-16 bg-indigo-600 rounded-2xl shadow-lg flex items-center justify-center mb-6">
+                <span class="material-symbols-outlined text-4xl text-white">account_balance</span>
+            </div>
+            <h1 class="text-3xl font-black text-white tracking-widest uppercase mb-4">HMS DC Portal</h1>
+            <div class="flex gap-2">
+                <div class="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0s;"></div>
+                <div class="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0.15s;"></div>
+                <div class="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0.3s;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="fixed top-20 w-[90%] max-w-md z-[200] flex flex-col gap-2 pointer-events-none" style="left: 0; right: 0; margin: 0 auto;"></div>
+
+    <button id="back-to-top" data-do="scrollToTop" class="fixed bottom-24 right-6 bg-slate-900 text-white p-3 rounded-full shadow-xl opacity-0 translate-y-4 pointer-events-none transition-all duration-300 z-40 hover:bg-black active:scale-95 flex items-center justify-center border border-slate-800">
+        <span class="material-symbols-outlined text-xl">arrow_upward</span>
+    </button>
+
+    <div id="main-app" class="hidden opacity-0 transition-opacity duration-500">
+        
+<header class="bg-white text-slate-800 shadow-sm sticky top-0 z-30 h-16 flex items-center justify-between px-4 border-b border-slate-200">
+            <div class="w-1/3 flex items-center">
+                <button id="manual-refresh-btn" data-do="manualRefresh" class="text-slate-500 p-1.5 rounded-full hover:bg-slate-100 transition-colors flex items-center justify-center" title="Refresh">
+                    <span id="manual-refresh-icon" class="material-symbols-outlined text-[20px]">sync</span>
+                </button>
+            </div>
+            <div class="w-1/3 flex justify-center">
+                <img src="https://www.hanoverschools.org/sites/g/files/vyhlif3221/f/resize/imce/hawk-wings-200x124.png" alt="HMS Hawks" class="h-10 object-contain drop-shadow-sm">
+            </div>
+            <div class="w-1/3 flex justify-end items-center gap-2">
+                <button id="battery-saver-btn" data-do="toggleBatterySaver" class="text-slate-500 p-1.5 rounded-full hover:bg-slate-100 transition-colors flex items-center justify-center" title="Toggle Battery Saver">
+                    <span class="material-symbols-outlined text-[20px]">energy_savings_leaf</span>
+                </button>
+                <div id="offline-badge" class="hidden bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow-sm backdrop-blur-sm">
+                    <span class="material-symbols-outlined text-[14px]">wifi_off</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-md mx-auto mt-5 px-4 pb-32 relative">
+            
+            <div id="tab-home" class="tab-content transition-all duration-300 transform">
+                <div class="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 relative overflow-hidden mb-4" id="card-content">
+                    <div class="absolute top-0 left-0 w-full h-1.5 transition-all duration-500" style="background: linear-gradient(90deg, var(--bus-accent), var(--bus-accent-text))"></div>
+                    
+                    <div class="flex justify-between items-start mb-5 gap-3">
+                        <div class="flex flex-col gap-1.5 min-w-0">
+                            <h2 class="text-2xl font-extrabold text-slate-900 leading-tight truncate tracking-tight" id="display-name">...</h2>
+                            <div class="flex items-center gap-2 group cursor-pointer w-max mt-1" data-do="openTitleModal">
+                                <div class="bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-lg flex items-center gap-1.5 shadow-sm transition hover:bg-indigo-100 hover:shadow">
+                                    <span class="material-symbols-outlined text-indigo-500 text-sm">stars</span>
+                                    <span class="text-indigo-800 font-bold text-xs tracking-wider uppercase" id="display-title">Loading...</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex flex-col items-end gap-2 shrink-0">
+                            <span id="hawk-badge-container" class="hidden bg-purple-50 text-purple-700 text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-sm border border-purple-200/60">
+                                <span class="material-symbols-outlined text-sm">emoji_events</span> 
+                                <span id="display-hawk-awards">0</span>
+                            </span>
+                            
+<span id="points-badge-container" class="hidden bg-amber-50 text-amber-700 text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-sm border border-amber-200/60 transition-all duration-300">
+                                <span class="material-symbols-outlined text-sm">quiz</span> 
+                                <span id="display-points">0 pts</span>
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-wrap gap-2 mb-5">
+                        <span class="bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 border border-slate-200">
+                            <span class="material-symbols-outlined text-sm text-emerald-500">meeting_room</span> Rm <span id="display-room" class="font-bold text-slate-900">--</span>
+                        </span>
+                        <span id="bus-badge-container" class="bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 border border-slate-200 transition-all duration-300">
+                            <span id="bus-icon" class="material-symbols-outlined text-sm text-blue-500 transition-colors duration-300">directions_bus</span> Bus <span id="display-bus" class="font-bold text-slate-900 transition-colors duration-300">--</span>
+                        </span>
+                        <span class="bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 border border-slate-200">
+                            <span class="material-symbols-outlined text-sm text-orange-500">shield_person</span> <span id="display-chap" class="font-bold text-slate-900 truncate max-w-[100px]">--</span>
+                        </span>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100">
+                        <p class="text-[10px] font-bold text-slate-400 mb-2.5 uppercase tracking-widest">Roommates</p>
+                        <div id="display-roommates" class="grid grid-cols-2 gap-2"></div>
+                    </div>
+                </div>
+
+                <div id="ticker-widget" class="hidden mb-4 bg-slate-900 text-slate-200 rounded-3xl shadow-lg overflow-hidden relative min-h-[4.5rem] border border-slate-700 flex items-center">
+                    <div id="ticker-content" class="absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 text-[15px] sm:text-base font-medium text-center leading-snug">
+                        <span class="material-symbols-outlined text-slate-400 animate-spin text-2xl">refresh</span>
+                    </div>
+                </div>
+
+                <p id="offline-note" class="text-center text-xs font-medium text-slate-400"></p>
+            </div>
+
+            <div id="tab-itinerary" class="tab-content hidden opacity-0 translate-y-4 transition-all duration-300 transform">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="material-symbols-outlined text-3xl text-emerald-500">map</span>
+                    <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">Trip Itinerary</h2>
+                </div>
+                
+                <div class="flex bg-slate-200/70 rounded-xl p-1 mb-4 w-full">
+                    <button data-do="toggleItineraryView" data-arg="myBus" id="btn-itin-mybus" class="flex-1 py-2 text-sm font-bold rounded-lg bg-white shadow-sm text-slate-800 transition-all uppercase tracking-wider">My Bus</button>
+                    <button data-do="toggleItineraryView" data-arg="allBuses" id="btn-itin-all" class="flex-1 py-2 text-sm font-bold rounded-lg text-slate-500 hover:text-slate-800 transition-all uppercase tracking-wider">All Buses</button>
+                </div>
+                
+                <div class="sticky top-16 bg-slate-100 z-10 py-2 mb-2 shadow-[0_10px_10px_-10px_rgba(0,0,0,0.05)]">
+                    <div class="flex overflow-x-auto gap-2 no-scrollbar" id="itinerary-tabs">
+                        <button data-do="switchItineraryDay" data-arg="Monday" id="tab-Monday" class="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold transition">Mon</button>
+                        <button data-do="switchItineraryDay" data-arg="Tuesday" id="tab-Tuesday" class="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold transition">Tue</button>
+                        <button data-do="switchItineraryDay" data-arg="Wednesday" id="tab-Wednesday" class="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold transition">Wed</button>
+                        <button data-do="switchItineraryDay" data-arg="Thursday" id="tab-Thursday" class="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold transition">Thu</button>
+                    </div>
+                </div>
+                
+                <div id="itinerary-loading" class="text-center mt-10"><span class="material-symbols-outlined text-4xl text-emerald-400 animate-spin">refresh</span></div>
+                <div id="itinerary-content" class="hidden pb-4"></div>
+            </div>
+
+<div id="tab-games" class="tab-content hidden opacity-0 translate-y-4 transition-all duration-300 transform">
+    <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-3xl text-amber-500">sports_esports</span>
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">Game Portal</h2>
+        </div>
+        <!-- Sleek Leaderboard Trigger Button -->
+        <button data-do="openLeaderboardDrawer" class="bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition-all text-xs font-bold uppercase tracking-wider">
+            <span class="material-symbols-outlined text-sm">trophy</span> Leaderboards
+        </button>
+    </div>
+                <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/60 text-center mb-6">
+                    <p class="text-slate-500 font-semibold mb-6">Select a game to play. Earn a place on the leaderboards and unlock titles!</p>
+                    
+                    <div class="flex flex-col gap-4 text-left">
+<button data-do="launchGame" data-arg="Artsy Idler" data-arg2="Artsy" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
+                            <div class="bg-indigo-100 text-indigo-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">palette</span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block font-extrabold text-slate-800 text-base tracking-tight">Artsy Idler</span>
+                                <span class="block text-slate-500 text-xs font-medium mt-0.5 leading-snug">An Idle Tapper. Discover art elements & design principles without having to clean up any messy paint.</span>
+                            </div>
+                        </button>
+
+<button data-do="launchGame" data-arg="Artifact Investigator" data-arg2="Artifact" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
+                            <div class="bg-emerald-100 text-emerald-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">travel_explore</span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block font-extrabold text-slate-800 text-base tracking-tight">Artifact Investigator</span>
+                                <span class="block text-slate-500 text-xs font-medium mt-0.5 leading-snug">Can you match the historical treasure to its DC museum before running out of guesses?</span>
+                            </div>
+                        </button>
+
+<button data-do="launchGame" data-arg="DC Trivia" data-arg2="Trivia" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
+                            <div class="bg-rose-100 text-rose-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">quiz</span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block font-extrabold text-slate-800 text-base tracking-tight">DC Trivia</span>
+                                <span class="block text-slate-500 text-xs font-medium mt-0.5 leading-snug">The ultimate knowledge check. Show off your expertise on US History, DC, and facts about Hanover.</span>
+                            </div>
+                        </button>
+
+<button data-do="launchGame" data-arg="Wordly" data-arg2="Wordly" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
+                            <div class="bg-amber-100 text-amber-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">match_word</span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block font-extrabold text-slate-800 text-base tracking-tight">Wordly</span>
+                                <span class="block text-slate-500 text-xs font-medium mt-0.5 leading-snug">It’s like Wordle, but different. Guess the secret word in all three difficulties, new words each day.</span>
+                            </div>
+                        </button>
+
+<button data-do="launchGame" data-arg="The DC Trail" data-arg2="HMS2DC" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
+                            <div class="bg-sky-100 text-sky-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">directions_bus</span>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block font-extrabold text-slate-800 text-base tracking-tight">The DC Trail</span>
+                                <span class="block text-slate-500 text-xs font-medium mt-0.5 leading-snug">Load the bus and hit the road from Hanover to DC. Budget your money and keep morale up to make it there and back.</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <nav class="fixed bottom-0 w-full max-w-md bg-white/90 backdrop-blur-md border-t border-slate-200/60 z-50 pb-safe shadow-[0_-8px_20px_-5px_rgba(0,0,0,0.05)]" style="left: 0; right: 0; margin: 0 auto;">
+            <div class="grid grid-cols-3 items-center px-2 pt-3 pb-2">
+                <button data-do="switchTab" data-arg="itinerary" class="flex flex-col items-center gap-1 group transition-all" id="nav-itinerary">
+                    <span class="nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300">map</span>
+                    <span class="nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Itinerary</span>
+                </button>
+                <button data-do="switchTab" data-arg="home" class="flex flex-col items-center gap-1 group transition-all" id="nav-home">
+                    <span class="nav-icon material-symbols-outlined text-[26px] text-indigo-600 transition-colors duration-300">home</span>
+                    <span class="nav-text text-[10px] font-bold text-indigo-600 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Home</span>
+                </button>
+                <button data-do="switchTab" data-arg="games" class="flex flex-col items-center gap-1 group transition-all" id="nav-games">
+                    <span class="nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300">sports_esports</span>
+                    <span class="nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Games</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+    
+    <div id="title-modal" class="fixed inset-0 z-[60] hidden">
+        <div class="absolute inset-0 bg-hms-900/60 backdrop-blur-sm" data-do="closeTitleModal"></div>
+        <div class="absolute bottom-0 w-full max-w-md bg-white rounded-t-[32px] shadow-2xl p-6 pb-10 transition-transform transform translate-y-full" style="left: 0; right: 0; margin: 0 auto;" id="title-modal-content">
+            <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-6"></div>
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2 tracking-tight"><span class="material-symbols-outlined text-indigo-500 text-3xl">military_tech</span> Equip Title</h3>
+                <button data-do="closeTitleModal" class="text-slate-400 hover:text-slate-700 bg-slate-100 rounded-full p-1.5"><span class="material-symbols-outlined text-xl">close</span></button>
+            </div>
+            <div class="space-y-5">
+                <div><label class="block text-sm font-bold text-slate-700 mb-2">Adjective</label><select id="prefix-select" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select></div>
+                <div><label class="block text-sm font-bold text-slate-700 mb-2">Root</label><select id="root-select" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select></div>
+                <div class="pt-5 border-t border-slate-100 mt-6"><div class="flex justify-center"><div class="bg-indigo-50 border border-indigo-200 px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-inner"><span class="material-symbols-outlined text-indigo-500 text-xl">stars</span><span class="text-indigo-900 font-extrabold text-lg uppercase tracking-wide" id="modal-preview">Loading...</span></div></div></div>
+                <button id="save-title-btn" data-do="saveTitle" class="w-full mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition shadow-lg shadow-indigo-200 flex justify-center items-center gap-2 text-lg">Save Title</button>
+            </div>
+        </div>
+    </div>
+
+<!-- Leaderboard Drawer Modal -->
+<div id="leaderboard-drawer" class="fixed inset-0 z-[60] hidden">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" data-do="closeLeaderboardDrawer"></div>
+    <div class="absolute bottom-0 w-full max-w-md bg-white rounded-t-[32px] shadow-2xl p-6 pb-10 transition-transform transform translate-y-full" style="left: 0; right: 0; margin: 0 auto;" id="leaderboard-drawer-content">
+        <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-5"></div>
+        
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2 tracking-tight">
+                <span class="material-symbols-outlined text-amber-500 text-3xl">trophy</span> Leaderboards
+            </h3>
+            <button data-do="closeLeaderboardDrawer" class="text-slate-400 hover:text-slate-700 bg-slate-100 rounded-full p-1.5"><span class="material-symbols-outlined text-xl">close</span></button>
+        </div>
+
+<!-- Game Selector Chips (Horizontal Scrollable) -->
+<div class="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar border-b border-slate-100">
+    <button data-do="switchDrawerGame" data-arg="Artsy" id="chip-Artsy" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-indigo-600 text-white shadow-sm">Artsy</button>
+    <button data-do="switchDrawerGame" data-arg="Artifact" id="chip-Artifact" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Artifact</button>
+    <button data-do="switchDrawerGame" data-arg="Trivia" id="chip-Trivia" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Trivia</button>
+    
+    <button data-do="switchDrawerGame" data-arg="Wordly" id="chip-Wordly" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Wordly</button>
+</div>
+
+        <!-- List Container -->
+        <div id="drawer-lb-list" class="space-y-2 max-h-[40vh] overflow-y-auto pr-1 no-scrollbar">
+            <!-- Dynamically populated rows go here -->
+        </div>
+    </div>
+</div>
+
+
+    <template id="tmpl-itin-card">
+        <div class="relative group itin-card-wrapper transition-all duration-500">
+            <div class="absolute -left-[35px] top-1 bg-slate-100 p-1 rounded-full itin-dot-bg">
+                <div class="itin-dot w-3 h-3 rounded-full shadow-sm"></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm border-l-[5px] itin-card transition relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="itin-time-marker flex items-center gap-1.5 font-extrabold text-[11px] uppercase tracking-wide">
+                            <span class="itin-icon material-symbols-outlined text-[15px]">schedule</span> 
+                            <span class="itin-time-text"></span>
+                        </div>
+                        <span class="itin-bus-badge hidden text-slate-500 bg-slate-100 border border-slate-200 text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 uppercase tracking-wider">
+                            <span class="material-symbols-outlined text-[11px]">directions_bus</span>
+                            <span class="itin-bus-text"></span>
+                        </span>
+                    </div>
+                    <span class="itin-now-badge hidden text-white text-[9px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider shadow-sm animate-pulse">Now</span>
+                </div>
+                <h4 class="itin-title font-extrabold text-slate-900 text-lg leading-tight mb-1.5"></h4>
+                <div class="itin-notes-wrap"></div>
+                <div class="itin-location-wrap"></div>
+            </div>
+        </div>
+    </template>
+
+    <div id="game-overlay" class="fixed inset-0 z-[100] hidden flex flex-col bg-slate-100 transition-transform transform translate-y-full duration-300">
+        <div class="game-bar bg-slate-900 text-white flex items-center justify-between shrink-0">
+            <h3 id="game-overlay-title" class="flex-1 min-w-0 truncate px-4 font-extrabold text-sm tracking-tight">Loading...</h3>
+            <button data-do="closeGame" aria-label="Close game" class="h-full px-5 hover:bg-slate-700 transition-colors flex items-center justify-center">
+                <span class="material-symbols-outlined text-xl">close</span>
+            </button>
+        </div>
+        <iframe id="game-frame" class="w-full border-none bg-white flex-1 min-h-0"></iframe>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
