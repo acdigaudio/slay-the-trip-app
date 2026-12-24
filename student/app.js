@@ -49,7 +49,8 @@ function setWordlyDiff(diff) {
         const styles = {
             "1": { pill: "bg-red-50 border-red-200 text-red-800",    icon: "text-red-500" },
             "2": { pill: "bg-blue-50 border-blue-200 text-blue-800", icon: "text-blue-500" },
-            "3": { pill: "bg-orange-50 border-orange-200 text-orange-800", icon: "text-orange-500" }
+            "3": { pill: "bg-orange-50 border-orange-200 text-orange-800", icon: "text-orange-500" },
+            "4": { pill: "bg-green-50 border-green-200 text-green-800", icon: "text-green-500" }
         };
         return styles[busNum] || { pill: fallbackPill, icon: fallbackIcon };
     }
