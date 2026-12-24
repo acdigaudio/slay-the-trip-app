@@ -6,15 +6,16 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const MARK = 'after using a new class in index.html or app.js. */';
-const sans = ['Plus Jakarta Sans', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'];
+const FONTS = { chaperone: 'Plus Jakarta Sans', student: '' }; // '' means the phone's own font
+const fallback = ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'];
 
-['chaperone'].forEach(function (app) {
+Object.keys(FONTS).forEach(function (app) {
   const dir = path.join(__dirname, '..', app);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'styles-'));
   const at = function (f) { return path.join(tmp, f); };
   fs.writeFileSync(at('config.js'), 'module.exports = ' + JSON.stringify({
     content: [path.join(dir, 'index.html'), path.join(dir, 'app.js')],
-    theme: { extend: { fontFamily: { sans: sans } } }
+    theme: { extend: { fontFamily: FONTS[app] ? { sans: [FONTS[app]].concat(fallback) } : {} } }
   }));
   fs.writeFileSync(at('in.css'), '@tailwind base;@tailwind components;@tailwind utilities;');
   execFileSync(process.execPath, [require.resolve('tailwindcss/lib/cli.js'), '-c', at('config.js'), '-i', at('in.css'), '-o', at('out.css'), '--minify'], { stdio: 'inherit' });

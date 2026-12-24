@@ -7,6 +7,7 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 | Folder | What it is |
 |---|---|
 | chaperone | The chaperone app |
+| student | The student app |
 | tools, tests | For working on the apps. Not published. |
 
 ## How a change goes live
@@ -17,13 +18,14 @@ Merge it into `main`. The **Publish** workflow (Actions tab) puts it online with
 
 1. **Settings > General > Danger Zone > Change visibility**: make the repo public. GitHub's free plan needs that for Pages.
 2. **Settings > Pages > Source**: choose **GitHub Actions**. Then **Actions > Publish > Run workflow**.
-3. In `chaperone/config.js`, put the Chaperone web app's `/exec` address. In Apps Script, that deployment's **Who has access** must be **Anyone**.
-4. Open `https://<github name>.github.io/slay-the-trip-app/chaperone/?k=<a chaperone's key>` to test it.
-5. In the Chaperone script's properties, set `APP_URL` to that address without the `?k=` part. Emails then link to it, and the old address sends people there.
+3. Then, for each app: in its `config.js`, put that app's web app address from Apps Script, ending in `/exec`. That deployment's **Who has access** must be **Anyone**.
+4. Open `https://<github name>.github.io/slay-the-trip-app/chaperone/?k=<a key>` (or `/student/`) to test it.
+5. In that app's script properties, set `APP_URL` to the same address without the `?k=` part. Emails then link to it, and the old address sends people there.
 
 ## How it works with no signal
 
 - `sw.js` saves the screens on the phone. `app.js` saves the trip data in the phone's browser storage and refreshes it whenever there's signal.
+- Both apps share one web address, so each keeps its saved data under its own names.
 - The bottom of the Home screen says **Saved on this phone. Opens without signal.** once both are saved.
 - An iPhone keeps a Home Screen app's storage separate from Safari's. After adding the app to the Home Screen, open it from the icon once on wifi.
 - Games and the weather need signal.

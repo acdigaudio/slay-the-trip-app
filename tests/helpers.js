@@ -1,0 +1,128 @@
+/*
+ * Shared by the app tests: a pretend Google (sheets, cache, properties) that runs
+ * the real server code, the hosted page as GitHub Pages would serve it, and phones
+ * whose signal can be cut.
+ */
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const vm = require('vm');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const EXEC = 'https://script.google.com/macros/s/TEST/exec';
+
+/** tabs: { name: rows }. props: script properties. Code.js is read from slay-the-trip, next to this repo. */
+function makeServer(app, tabs, props) {
+  const code = path.join(process.env.SERVER_REPO || path.join(ROOT, '..', 'slay-the-trip'), app, 'Code.js');
+  const sheetOf = function (name) {
+    const g = function () { return tabs[name]; };
+    const s = {
+      getName: function () { return name; },
+      getLastRow: function () { return g().length; },
+      getLastColumn: function () { return g().length ? g()[0].length : 0; },
+      setFrozenRows: function () {},
+      appendRow: function (r) { g().push(r); },
+      getRange: function (r, c, h, w) {
+        const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
+        const range = {
+          getValues: get,
+          getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
+          setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
+          setFontWeight: function () { return range; }
+        };
+        return range;
+      },
+      getDataRange: function () { return s.getRange(1, 1, g().length, s.getLastColumn()); }
+    };
+    return s;
+  };
+  const book = {
+    getSpreadsheetTimeZone: function () { return 'America/New_York'; },
+    getSheetByName: function (n) { return tabs[n] ? sheetOf(n) : null; },
+    insertSheet: function (n) { tabs[n] = []; return sheetOf(n); }
+  };
+  const mem = new Map();
+  const cache = {
+    get: function (k) { return mem.has(k) ? mem.get(k) : null; },
+    put: function (k, v) { mem.set(k, v); },
+    putAll: function (o) { Object.keys(o).forEach(function (k) { mem.set(k, o[k]); }); },
+    getAll: function (ks) { const o = {}; ks.forEach(function (k) { if (mem.has(k)) o[k] = mem.get(k); }); return o; },
+    remove: function (k) { mem.delete(k); },
+    removeAll: function (ks) { ks.forEach(function (k) { mem.delete(k); }); }
+  };
+  const html = function (text) { const o = { getContent: function () { return text; }, setTitle: function () { return o; }, addMetaTag: function () { return o; } }; return o; };
+  const ctx = vm.createContext({
+    console: { log: function () {}, warn: function () {}, error: function () {} },
+    SpreadsheetApp: { getActiveSpreadsheet: function () { return book; }, flush: function () {} },
+    CacheService: { getScriptCache: function () { return cache; } },
+    LockService: { getScriptLock: function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {} }; } },
+    PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; } }; } },
+    HtmlService: { createHtmlOutput: html },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (t) { return { setMimeType: function () { return { text: t }; } }; } },
+    Session: { getScriptTimeZone: function () { return 'America/New_York'; } },
+    UrlFetchApp: { fetchAll: function () { throw new Error('no weather here'); } },
+    Utilities: {
+      sleep: function () {},
+      DigestAlgorithm: { MD5: 'md5' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: function (a, s) { return Array.from(crypto.createHash('md5').update(s).digest()).map(function (b) { return b > 127 ? b - 256 : b; }); },
+      getUuid: function () { return crypto.randomUUID(); },
+      formatDate: function (d, tz, f) {
+        const s = new Date(d).toLocaleDateString('en-CA', { timeZone: tz });
+        return f === 'yyyy' ? s.slice(0, 4) : s;
+      }
+    }
+  });
+  vm.runInContext(fs.readFileSync(code, 'utf8'), ctx);
+  return {
+    tabs: tabs, props: props, mem: mem, ctx: ctx, posts: [],
+    run: function (js) { return vm.runInContext(js, ctx); },
+    post: function (body) { this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
+    page: function (params) { return ctx.doGet({ parameter: params }).getContent(); }
+  };
+}
+
+// ---------------------------------------------------------------- the hosted page, like GitHub Pages
+const web = { version: 'v1', extra: '' };
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+const site = http.createServer(function (q, a) {
+  let p = q.url.split('?')[0];
+  if (p.endsWith('/')) p += 'index.html';
+  const file = path.join(ROOT, path.normalize(p));
+  if (!fs.existsSync(file)) { a.statusCode = 404; a.end(); return; }
+  let body = fs.readFileSync(file);
+  if (p.endsWith('config.js')) body = "window.PORTAL_SERVER = '" + EXEC + "';";
+  if (p.endsWith('sw.js')) body = String(body).replace("VERSION = 'dev'", "VERSION = '" + web.version + "'");
+  if (p.endsWith('app.js')) body = String(body) + web.extra;
+  a.setHeader('content-type', TYPES[p.split('.').pop()] + '; charset=utf-8');
+  a.setHeader('cache-control', 'max-age=600');
+  a.end(body);
+});
+
+
+async function phone(browser, server, ok) {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  c.down = false; c.portal = false; c.wait = 0;
+  await c.route(function (u) { return u.hostname !== 'localhost'; }, async function (r) {
+    const u = r.request().url();
+    if (u === EXEC && c.wait) await new Promise(function (go) { setTimeout(go, c.wait); });
+    if (c.down) return r.abort();
+    if (u === EXEC && c.portal) return r.fulfill({ contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>Hotel wifi</h1>' });
+    if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
+    if (/GAME/.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Game here</p>' });
+    if (/hawk-wings/.test(u)) return r.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(ROOT, 'chaperone/icon-192.png')) });
+    return r.abort();
+  });
+  c.signal = async function (on) { c.down = !on; await c.setOffline(!on); };
+  c.open = async function (url) {
+    const p = await c.newPage();
+    p.on('pageerror', function (e) { ok('no page errors', false, e.message); });
+    p.on('console', function (m) { if (/Content Security Policy/.test(m.text())) ok('nothing blocked by the page rules', false, m.text()); });
+    await p.goto(url, { waitUntil: 'load' });
+    await p.waitForTimeout(700);
+    return p;
+  };
+  return c;
+}
+
+module.exports = { makeServer: makeServer, phone: phone, site: site, web: web };

@@ -22,9 +22,11 @@ jobs:
       - name: Collect the app
         run: |
           mkdir _site
-          cp -r chaperone _site/
-          sed -i "s/^const VERSION = 'dev';$/const VERSION = '${GITHUB_SHA::12}';/" _site/chaperone/sw.js
-          grep -q "${GITHUB_SHA::12}" _site/chaperone/sw.js
+          cp -r chaperone student _site/
+          for app in chaperone student; do
+            sed -i "s/^const VERSION = 'dev';$/const VERSION = '${GITHUB_SHA::12}';/" _site/$app/sw.js
+            grep -q "${GITHUB_SHA::12}" _site/$app/sw.js
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
