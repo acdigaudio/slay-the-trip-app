@@ -38,11 +38,12 @@
     ['Hanover, MA', 'https://api.open-meteo.com/v1/forecast?latitude=42.1157&longitude=-70.8401&current_weather=true&temperature_unit=fahrenheit']
   ];
 
+  // Same bus colors as the student app: 1 yellow, 2 blue, 3 orange, 4 green. Red is for alerts, purple for meds.
   const BUS = {
-    '1': { bg: 'bg-amber-50', border: 'border-amber-100', icon: 'text-amber-500', text: 'text-amber-700', accent: 'border-l-amber-400' },
-    '2': { bg: 'bg-emerald-50', border: 'border-emerald-100', icon: 'text-emerald-500', text: 'text-emerald-700', accent: 'border-l-emerald-400' },
-    '3': { bg: 'bg-indigo-50', border: 'border-indigo-100', icon: 'text-indigo-500', text: 'text-indigo-700', accent: 'border-l-indigo-400' },
-    '4': { bg: 'bg-rose-50', border: 'border-rose-100', icon: 'text-rose-500', text: 'text-rose-700', accent: 'border-l-rose-400' }
+    '1': { bg: 'bg-yellow-50', border: 'border-yellow-200', icon: 'text-yellow-600', text: 'text-yellow-700', accent: 'border-l-yellow-400' },
+    '2': { bg: 'bg-blue-50', border: 'border-blue-100', icon: 'text-blue-500', text: 'text-blue-700', accent: 'border-l-blue-400' },
+    '3': { bg: 'bg-orange-50', border: 'border-orange-100', icon: 'text-orange-500', text: 'text-orange-700', accent: 'border-l-orange-400' },
+    '4': { bg: 'bg-green-50', border: 'border-green-100', icon: 'text-green-500', text: 'text-green-700', accent: 'border-l-green-400' }
   };
   const BUS_DEFAULT = { bg: 'bg-slate-50', border: 'border-slate-100', icon: 'text-slate-400', text: 'text-slate-600', accent: 'border-l-slate-400' };
 
