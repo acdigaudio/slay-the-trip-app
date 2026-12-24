@@ -9,17 +9,8 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 | chaperone | The chaperone app |
 | tools, tests | For working on the apps. Not published. |
 
-## How a change goes live
 
-Merge it into `main`. The **Publish** workflow (Actions tab) puts it online within a couple of minutes. There's no `clasp push` or new deployment. Phones download a new version when they open the app with signal, and use it the next time the app opens.
 
-## Setting it up
-
-1. **Settings > General > Danger Zone > Change visibility**: make the repo public. GitHub's free plan needs that for Pages.
-2. **Settings > Pages > Source**: choose **GitHub Actions**. Then **Actions > Publish > Run workflow**.
-3. In `chaperone/config.js`, put the Chaperone web app's `/exec` address. In Apps Script, that deployment's **Who has access** must be **Anyone**.
-4. Open `https://<github name>.github.io/slay-the-trip-app/chaperone/?k=<a chaperone's key>` to test it.
-5. In the Chaperone script's properties, set `APP_URL` to that address without the `?k=` part. Emails then link to it, and the old address sends people there.
 
 ## How it works with no signal
 
