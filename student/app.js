@@ -47,7 +47,7 @@ function setWordlyDiff(diff) {
     // callers can override the "unknown bus" fallback for their context.
     function getBusStyle(busNum, fallbackPill = "bg-slate-50 border-slate-200 text-slate-600", fallbackIcon = "text-slate-400") {
         const styles = {
-            "1": { pill: "bg-red-50 border-red-200 text-red-800",    icon: "text-red-500" },
+            "1": { pill: "bg-yellow-50 border-yellow-300 text-yellow-800", icon: "text-yellow-600" },
             "2": { pill: "bg-blue-50 border-blue-200 text-blue-800", icon: "text-blue-500" },
             "3": { pill: "bg-orange-50 border-orange-200 text-orange-800", icon: "text-orange-500" },
             "4": { pill: "bg-green-50 border-green-200 text-green-800", icon: "text-green-500" }
