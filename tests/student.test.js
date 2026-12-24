@@ -177,10 +177,11 @@ function makeServer(props) {
 
   // ---- the old address
   const url = 'https://example.github.io/app/student/';
-  const before = makeServer({ WEB_APP_URL: 'https://old.example/exec' });
-  const after = makeServer({ WEB_APP_URL: 'https://old.example/exec', APP_URL: url });
-  ok('emails keep the old address until APP_URL is set', before.run('portalLink_("x")') === 'https://old.example/exec?k=x' && /Loading Glitch/.test(before.run('getMagicLinkEmailHtml_("A","x")')));
-  ok('then emails use the hosted one', after.run('portalLink_("x")') === url + '?k=x' && /Opens without signal/.test(after.run('getMagicLinkEmailHtml_("A","x")')) && !/Loading Glitch/.test(after.run('getMagicLinkEmailHtml_("A","x")')));
+  const without = makeServer();
+  const after = makeServer({ APP_URL: url });
+  ok('without APP_URL there is no link to send, and the old address gives none', without.run('portalLink_("x")') === '' && /ask Mr/.test(without.page({ k: ONE })) && !without.page({ k: ONE }).includes(ONE));
+  ok('emails use the hosted page', after.run('portalLink_("x")') === url + '?k=x' && /Opens without signal/.test(after.run('getMagicLinkEmailHtml_("A","x")')));
+  ok('a cut-off old link says so', /incomplete or out of date/.test(after.page({ k: 'short' })));
   ok('and the old address points there, key included', after.page({ k: ONE }).includes('href="' + url + '?k=' + ONE + '"'));
 
   await browser.close();

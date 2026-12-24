@@ -32,7 +32,7 @@ function makeServer() {
   };
   const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' });
   s.email = function (link) { return s.ctx.welcomeEmailHtml_('Pat', link, 'Nurse'); };
-  s.link = function () { return s.ctx.webAppUrl_(); };
+  s.link = function () { return s.ctx.hostedUrl_(); };
   s.expire = function () { const p = JSON.parse(s.mem.get('b_ptr')); p.at -= 600000; s.mem.set('b_ptr', JSON.stringify(p)); s.mem.delete('b_failed'); };
   return s;
 }
@@ -165,9 +165,9 @@ function makeServer() {
 
   // ---- the old address
   s = makeServer();
-  ok('emails keep the old address until APP_URL is set', /warm-up/.test(s.email('x')) && s.link() === '');
+  ok('without APP_URL there is no link to send, and the old address gives none', s.link() === '' && /ask the trip leader/.test(s.page({ k: PAT })) && !s.page({ k: PAT }).includes(PAT));
   s.props.APP_URL = 'https://example.github.io/app/chaperone/';
-  ok('then emails use the hosted one', /Opens without signal/.test(s.email('x')) && s.link() === s.props.APP_URL);
+  ok('emails use the hosted page', /Opens without signal/.test(s.email('x')) && s.link() === s.props.APP_URL);
   ok('and the old address points there, key included', s.page({ k: PAT }).includes('href="' + s.props.APP_URL + '?k=' + PAT + '"'));
 
   await browser.close();
