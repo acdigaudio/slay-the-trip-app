@@ -2,7 +2,7 @@
 
 The screens for the school trip apps, published with GitHub Pages so phones can keep a copy and open them with no signal.
 
-**No student information belongs here.** This repo is meant to be public. Names, rooms, meds and private keys stay in Google Sheets and load only with a person's own key. The server code is in the private `slay-the-trip` repo.
+**No student information belongs here.** This repo is meant to be public. 
 
 | Folder | What it is |
 |---|---|
