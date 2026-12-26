@@ -15,7 +15,7 @@
     const DATA_VERSION = 'v24'; // change this if the shape of the saved data changes
     let injectedKey = '';
     let studentData = {};
-    let unlockedTitles = { prefixes: [], roots: [] };
+    let titleType = 'words'; // or 'emoji', which is a whole title by itself
     let cachedItinerary = null;
     let currentTab = 'home';
     
@@ -181,7 +181,7 @@ function setWordlyDiff(diff) {
             lastLoadFailed = false;
             if (!payload.student.success) {
                 // Not on the list any more, or a link that never worked. Only this link's data goes.
-                try { localStorage.removeItem('hms_local_student_' + DATA_VERSION + '_' + injectedKey); } catch(e) {}
+                try { localStorage.removeItem('hms_local_student_' + DATA_VERSION + '_' + injectedKey); localStorage.removeItem('hms_local_student_titles_' + injectedKey); } catch(e) {}
                 if (safeStorageGet('hms_saved_key') === injectedKey) try { localStorage.removeItem('hms_saved_key'); } catch(e) {}
                 document.getElementById('main-app').classList.add('hidden');
                 showRetryUI("Access Denied", payload.student.error, false);
@@ -537,16 +537,11 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
         setTimeout(() => mainApp.classList.remove('opacity-0'), 10);
 
         document.getElementById('display-name').innerText = data.name;
-        document.getElementById('display-title').innerText = data.currentTitle.prefix + ' ' + data.currentTitle.root;
+        showTitle(document.getElementById('display-title'), titleText(data.currentTitle), '18px');
         document.getElementById('display-points').innerText = data.points + ' pts';
         document.getElementById('display-room').innerText = data.room;
         document.getElementById('display-bus').innerText = data.bus;
         document.getElementById('display-chap').innerText = data.chaperone;
-
-        if (data.hawkAwards > 0) {
-            document.getElementById('hawk-badge-container').classList.remove('hidden');
-            document.getElementById('display-hawk-awards').innerText = data.hawkAwards;
-        }
 
         const rmContainer = document.getElementById('display-roommates');
         if (data.roommates && data.roommates.length > 0) {
@@ -561,7 +556,7 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
                 
                 const titleSpan = document.createElement('span');
                 titleSpan.className = "text-[9px] font-bold text-indigo-500 bg-white px-2 py-0.5 rounded-md w-max mt-1.5 uppercase tracking-wider border border-indigo-100";
-                titleSpan.textContent = r.title;
+                showTitle(titleSpan, r.title, '16px');
                 
                 el.appendChild(nameSpan); el.appendChild(titleSpan); rmContainer.appendChild(el);
             });
@@ -569,90 +564,116 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
             rmContainer.innerHTML = '<span class="text-slate-400 italic text-sm font-medium">None assigned yet</span>';
         }
 
-        if (data.masterTitles) calculateUnlockedTitles();
+        if (data.masterTitles) showTitles();
     }
 
-    function calculateUnlockedTitles() {
-        unlockedTitles = { prefixes: [], roots: [] };
-        const weekDays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-        const now = new Date();
-        const realCurrentDayStr = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][now.getDay()];
-        let currentDayIdx = weekDays.indexOf(realCurrentDayStr);
-        if (studentData.settings && studentData.settings.demoDay) currentDayIdx = weekDays.indexOf(studentData.settings.demoDay.toLowerCase().trim());
-        const currentMins = (now.getHours() * 60) + now.getMinutes();
-
-const qualifies = (titleObj) => {
-    let cat = titleObj.unlockType.toLowerCase();
-    let threshStr = titleObj.unlockThreshold.toString().toLowerCase().trim();
-    if (cat === 'starter' || cat === 'default' || cat === '') return true;
-    
-    // IF THE TRIP HASN'T STARTED, KEEP ALL CHALLENGE TITLES LOCKED
-    if (studentData.tripActive === false) return false;
-
-    if (cat === 'trivia') return studentData.points >= (parseInt(threshStr.replace(/[^0-9]/g, '')) || 0);
-    if (cat === 'hawk') return studentData.hawkAwards >= (parseInt(threshStr.replace(/[^0-9]/g, '')) || 0);
-    if (cat === 'time') {
-        let parts = threshStr.match(/(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(\d+)(?::(\d+))?\s*(am|pm))?/i);
-        if (parts) {
-            let threshDayIdx = weekDays.indexOf(parts[1].toLowerCase());
-            if (currentDayIdx > threshDayIdx) return true;
-            if (currentDayIdx === threshDayIdx) {
-                let h = parts[2] ? parseInt(parts[2]) : 0;
-                let m = parts[3] ? parseInt(parts[3]) : 0;
-                let ampm = parts[4] ? parts[4].toLowerCase() : 'am';
-                if (ampm === 'pm' && h < 12) h += 12;
-                if (ampm === 'am' && h === 12) h = 0;
-                if (currentMins >= ((h * 60) + m)) return true;
-            }
-        }
-    }
-    if (cat === 'admin') {
-        // Whole names only, so "Ann Lee" doesn't get a title given to "Joann Lee"
-        const tidy = v => "," + String(v || "").toLowerCase().trim().replace(/\s*[,;\n]\s*/g, ",") + ",";
-        return tidy(studentData.name) !== ",," && tidy(threshStr).includes(tidy(studentData.name));
-    }
-    return false;
-};
-
-        studentData.masterTitles.prefixes.forEach(t => { if(qualifies(t)) unlockedTitles.prefixes.push(t.name); });
-        studentData.masterTitles.roots.forEach(t => { if(qualifies(t)) unlockedTitles.roots.push(t.name); });
-        populateDropdown('prefix-select', studentData.masterTitles.prefixes, unlockedTitles.prefixes, studentData.currentTitle.prefix);
-        populateDropdown('root-select', studentData.masterTitles.roots, unlockedTitles.roots, studentData.currentTitle.root);
+    // An emoji title has no root
+    function titleText(t) { return (t.prefix + ' ' + t.root).trim(); }
+    // Titles are in small print, too small for an emoji by itself
+    function isEmojiTitle(text) { return !!text && !/[\p{L}]/u.test(text); }
+    function showTitle(el, text, emojiSize) {
+        el.textContent = text;
+        el.style.fontSize = isEmojiTitle(text) ? emojiSize : '';
     }
 
-    function populateDropdown(id, masterList, unlockedList, selected) {
+    // The server says which titles are unlocked, and how to earn the rest.
+    // Data saved on the phone by an older version doesn't, so only the starters show until the next load.
+    function isUnlocked(t) { return t.unlocked === undefined ? ['', 'default', 'starter'].includes(String(t.unlockType).toLowerCase()) : t.unlocked; }
+
+    function showTitles() {
+        const { prefixes, roots, emojis = [] } = studentData.masterTitles;
+        document.getElementById('title-types').classList.toggle('hidden', !emojis.length);
+        populateDropdown('emoji-select', emojis, studentData.currentTitle.prefix);
+        populateDropdown('prefix-select', prefixes, studentData.currentTitle.prefix);
+        populateDropdown('root-select', roots, studentData.currentTitle.root);
+        showTitlesToEarn([].concat(
+            prefixes.map(t => ({ ...t, type: 'Adjective' })),
+            roots.map(t => ({ ...t, type: 'Root' })),
+            emojis.map(t => ({ ...t, type: 'Emoji' }))
+        ).filter(t => t.group)); // starters have no group
+        celebrateNewTitles([].concat(prefixes, roots, emojis).filter(t => t.unlocked).map(t => t.name));
+    }
+
+    function populateDropdown(id, titles, selected) {
         const selectEl = document.getElementById(id);
         selectEl.innerHTML = '';
-        // A title can be listed twice, once to earn and once given by a chaperone. Show it once.
-        const sortedList = masterList.filter((t, i) => masterList.findIndex(x => x.name === t.name) === i).sort((a, b) => {
-            const aUnlocked = unlockedList.includes(a.name);
-            const bUnlocked = unlockedList.includes(b.name);
-            if (aUnlocked && !bUnlocked) return -1;
-            if (!aUnlocked && bUnlocked) return 1;
-            return 0; 
-        });
-
-        sortedList.forEach(obj => {
-            let opt = document.createElement('option');
-            opt.value = obj.name;
-            if (unlockedList.includes(obj.name)) { opt.textContent = obj.name; if (obj.name === selected) opt.selected = true; } 
-            else { opt.textContent = '🔒 ' + obj.name; opt.disabled = true; }
+        titles.filter(isUnlocked).forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.name;
+            opt.textContent = t.name;
+            if (t.name === selected) opt.selected = true;
             selectEl.appendChild(opt);
         });
     }
 
-    function updatePreview() { document.getElementById('modal-preview').innerText = document.getElementById('prefix-select').value + ' ' + document.getElementById('root-select').value; }
-    function openTitleModal() { document.getElementById('title-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('title-modal-content').classList.remove('translate-y-full'); }, 10); updatePreview(); }
+    // One fold-out per game, with how to earn each title. Secret ones stay ??? until they're earned.
+    const TITLE_GROUPS = ['DC Trivia', 'Wordly', 'Artifact Investigator', 'Artsy Idler', 'The DC Trail', 'Every game', 'More ways'];
+    function showTitlesToEarn(titles) {
+        const box = document.getElementById('titles-to-earn');
+        const open = Array.from(box.querySelectorAll('details[open]')).map(d => d.dataset.group);
+        const groups = TITLE_GROUPS.map(name => {
+            const all = titles.filter(t => t.group === name);
+            return { name, all, earned: all.filter(t => t.unlocked).length };
+        }).filter(g => g.all.length);
+        document.getElementById('titles-to-earn-box').classList.toggle('hidden', !groups.length);
+        box.innerHTML = groups.map(g => {
+            const rank = t => t.unlocked ? 2 : t.secret ? 1 : 0;
+            const rows = g.all.slice().sort((a, b) => rank(a) - rank(b)).map(t => {
+                const note = t.unlocked ? (t.secret ? 'Secret title found!' : 'Unlocked!') : t.secret ? 'Secret. Play to find out!' : t.hint;
+                const count = t.need && !t.unlocked ? `<span class="text-xs font-extrabold text-indigo-500 shrink-0">${Number(t.now)}/${Number(t.need)}</span>` : '';
+                return `<div class="flex items-center gap-3 py-2.5 border-t border-slate-100">
+                    <span class="w-5 text-center shrink-0">${t.unlocked ? '✅' : t.secret ? '❓' : '🔒'}</span>
+                    <div class="flex-1 min-w-0"><p class="font-bold text-slate-800 text-sm">${escapeHTML(t.name)} <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">${t.type}</span></p>
+                    <p class="text-xs font-medium text-slate-500">${escapeHTML(note || '')}</p></div>${count}</div>`;
+            }).join('');
+            return `<details data-group="${g.name}" ${open.includes(g.name) ? 'open' : ''} class="bg-white border border-slate-200 rounded-2xl px-4">
+                <summary class="py-3 flex items-center justify-between cursor-pointer font-bold text-sm text-slate-800"><span>${g.name}</span><span class="text-xs font-bold text-slate-500">${g.earned} of ${g.all.length}</span></summary>${rows}</details>`;
+        }).join('');
+    }
+
+    // Says so when a title has been unlocked since the last time. Saved per phone, by student.
+    function celebrateNewTitles(names) {
+        const key = 'hms_local_student_titles_' + injectedKey; // starts like the student's data, so it's cleared with it
+        let before = null;
+        try { before = JSON.parse(safeStorageGet(key)); } catch(e) {}
+        if (!names.length) return;
+        // Added to what was there, so a game whose scores couldn't be read for a while isn't announced again
+        safeStorageSet(key, JSON.stringify(Array.from(new Set((Array.isArray(before) ? before : []).concat(names)))));
+        if (!Array.isArray(before)) return;
+        const fresh = names.filter(n => !before.includes(n));
+        if (fresh.length === 1) showToast(`New title: ${fresh[0]}! Tap your title to wear it.`, 'success');
+        else if (fresh.length) showToast(`${fresh.length} new titles! Tap your title to try them.`, 'success');
+    }
+
+    function pickedTitle() {
+        const value = id => document.getElementById(id).value;
+        return titleType === 'emoji' ? { prefix: value('emoji-select'), root: '' } : { prefix: value('prefix-select'), root: value('root-select') };
+    }
+    function updatePreview() { showTitle(document.getElementById('modal-preview'), titleText(pickedTitle()) || '🔒', '32px'); }
+    function setTitleType(type) {
+        titleType = type;
+        document.getElementById('title-words').classList.toggle('hidden', type !== 'words');
+        document.getElementById('title-emoji').classList.toggle('hidden', type !== 'emoji');
+        document.querySelectorAll('#title-types button').forEach(b => {
+            const on = b.getAttribute('data-arg') === type;
+            b.setAttribute('aria-pressed', on);
+            ['bg-white', 'shadow-sm', 'text-indigo-700'].forEach(c => b.classList.toggle(c, on));
+            b.classList.toggle('text-slate-500', !on);
+        });
+        updatePreview();
+    }
+    function openTitleModal() { document.getElementById('title-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('title-modal-content').classList.remove('translate-y-full'); }, 10); setTitleType(!studentData.currentTitle.root && (studentData.masterTitles.emojis || []).length ? 'emoji' : 'words'); }
     function closeTitleModal() { document.getElementById('title-modal-content').classList.add('translate-y-full'); setTimeout(() => { document.getElementById('title-modal').classList.add('hidden'); }, 300); }
     
     function saveTitle() {
         const btn = document.getElementById('save-title-btn');
-        const pre = document.getElementById('prefix-select').value, root = document.getElementById('root-select').value;
+        const pick = pickedTitle();
+        if (!pick.prefix) { showToast("You haven't unlocked an emoji yet.", "error"); return; }
         btn.innerHTML = '<span class="material-symbols-outlined text-sm animate-spin">refresh</span> Saving...'; 
         btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
 
-        callServer('saveTitle', { prefix: pre, root: root }).then(res => {
-            document.getElementById('display-title').innerText = res.prefix + ' ' + res.root;
+        callServer('saveTitle', pick).then(res => {
+            showTitle(document.getElementById('display-title'), titleText(res), '18px');
             studentData.currentTitle = {prefix: res.prefix, root: res.root};
             safeStorageSet('hms_local_student_' + DATA_VERSION + '_' + injectedKey, JSON.stringify(studentData));
             closeTitleModal(); showToast("Title updated!", "success");
@@ -1034,7 +1055,7 @@ const style = getBusStyle(busNum);
                 playsContextHtml = `<div class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider text-right">${playsCount} Day${playsCount !== 1 ? 's' : ''}</div>`;
             }
             
-            let titleHtml = s.studentTitle ? `<div class="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[12px]">stars</span> ${escapeHTML(s.studentTitle)}</div>` : '';
+            let titleHtml = s.studentTitle ? `<div class="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[12px]">stars</span> <span${isEmojiTitle(s.studentTitle) ? ' style="font-size:16px"' : ''}>${escapeHTML(s.studentTitle)}</span></div>` : '';
 
             const busMatch = s.bus ? s.bus.toString().trim().match(/\d+/) : null;
             const busNum = busMatch ? busMatch[0] : "default";
@@ -1069,7 +1090,7 @@ let busPillClass = getBusStyle(busNum).pill;
 /* ==========================================
  * TAPS
  * ========================================== */
-const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setWordlyDiff, switchDrawerGame, switchItineraryDay, switchLbView, switchTab, toggleBatterySaver, toggleItineraryView };
+const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setTitleType, setWordlyDiff, switchDrawerGame, switchItineraryDay, switchLbView, switchTab, toggleBatterySaver, toggleItineraryView };
 function reloadPage() { location.reload(); }
 
 document.addEventListener('click', e => {
@@ -1078,4 +1099,4 @@ document.addEventListener('click', e => {
     const fn = ACTIONS[el.getAttribute('data-do')];
     if (fn) fn(...['data-arg', 'data-arg2'].filter(a => el.hasAttribute(a)).map(a => el.getAttribute(a)));
 });
-['prefix-select', 'root-select'].forEach(id => document.getElementById(id).addEventListener('change', updatePreview));
+['prefix-select', 'root-select', 'emoji-select'].forEach(id => document.getElementById(id).addEventListener('change', updatePreview));
