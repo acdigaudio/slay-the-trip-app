@@ -21,7 +21,8 @@ function makeServer(props) {
     Students: [head,
       ['Test Student One', 'one@example.org', ONE, '101', '1', 'Pat Example', 'Tired', 'Student'],
       ['Test <b>Two</b>', 'two@example.org', TWO, '101', '1', 'Pat Example', 'Tired', 'Student']],
-    'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Brave', 'Adj', 'Default', ''], ['Locked', 'Adj', 'Trivia', '500'], ['Student', 'Root', 'Default', '']],
+    'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Brave', 'Adj', 'Default', ''], ['Locked', 'Adj', 'Trivia', '500'], ['Student', 'Root', 'Default', ''],
+      ['😊', 'Emoji', '', ''], ['', 'Emoji', '', ''], ['🏆', 'Emoji', 'Trivia', '500']],
     Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Zoo & Garden', '', '1 Example St'], ['Monday', '1:00 PM', '2', 'Other bus lunch', '', '']],
     Settings: [['demo day', 'Monday'], ['trip_active', 'TRUE']],
     Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title', 'Days'], ['two@example.org', 'DC Trivia', 40, '', 1]],
@@ -102,6 +103,26 @@ function makeServer(props) {
   await p.click('#save-title-btn');
   await p.waitForTimeout(600);
   ok('then saves', s.tabs.Log_Titles.length === 2 && /brave student/i.test(await text(p, '#display-title')), s.tabs.Log_Titles);
+  await p.click('[data-do=openTitleModal]');
+  await p.click('[data-do=setTitleType][data-arg=emoji]');
+  ok('an emoji is the whole title', await text(p, '#modal-preview') === '😊' && !await p.locator('#prefix-select').isVisible());
+  ok('blank emoji rows are left out, and locked ones show as locked', (await p.locator('#emoji-select option').allTextContents()).join() === '😊,🔒 🏆');
+  await p.waitForTimeout(400);
+  await shot(p, 'emoji-title');
+  await p.click('#save-title-btn');
+  await p.waitForTimeout(600);
+  const row = s.tabs.Log_Titles[2] || [];
+  ok('it saves with no root', row[2] === '😊' && row[3] === '' && await text(p, '#display-title') === '😊', row);
+  await shot(p, 'emoji-home');
+  await p.click('[data-do=openTitleModal]');
+  ok('the menu reopens on the emoji', await p.locator('#emoji-select').isVisible());
+  await p.waitForTimeout(400);
+  await p.click('[data-do=closeTitleModal].rounded-full');
+  await p.waitForTimeout(400);
+  // The sheet's formulas put the emoji in the adjective column and leave the root blank
+  s.tabs.Students[1][6] = '😊'; s.tabs.Students[1][7] = ''; s.fresh();
+  ok('the sheet copy shows only the emoji too', JSON.stringify(s.call(ONE, 'load').data.student.currentTitle) === '{"prefix":"😊","root":""}');
+  ok('and so do roommates', s.call(TWO, 'load').data.student.roommates[0].title === '😊');
   await p.click('#manual-refresh-btn');
   await p.waitForTimeout(600);
   ok('refresh works and clears the badge', /up to date/.test(await text(p, '#toast-container')) && !await p.locator('#offline-badge').isVisible());
@@ -159,7 +180,8 @@ function makeServer(props) {
   // ---- what the server lets the page do
   ok('no key, no data', s.call('', 'load').data.student.success === false && !s.call('', 'leaderboards').ok && !s.call('', 'saveTitle', {}).ok);
   ok('only listed functions can be called', ['warmUpGlobalCaches', 'doGet', 'constructor', '__proto__', ''].every(function (f) { return s.call(ONE, f).ok === false; }));
-  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 2);
+  ok('a locked emoji, or a word with no root, is refused', ['🏆', 'Brave', ''].every(function (t) { return /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: t, root: '' }).msg); }));
+  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 3);
   ok('answers never include keys or a roommate\'s email', !/1{32}|2{32}|two@/.test(JSON.stringify(s.call(ONE, 'load'))));
   ok('junk requests get an error', JSON.parse(s.post('{')).ok === false && JSON.parse(s.post('null')).ok === false);
 

@@ -15,7 +15,8 @@
     const DATA_VERSION = 'v24'; // change this if the shape of the saved data changes
     let injectedKey = '';
     let studentData = {};
-    let unlockedTitles = { prefixes: [], roots: [] };
+    let unlockedTitles = { prefixes: [], roots: [], emojis: [] };
+    let titleType = 'words'; // or 'emoji', which is a whole title by itself
     let cachedItinerary = null;
     let currentTab = 'home';
     
@@ -537,7 +538,7 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
         setTimeout(() => mainApp.classList.remove('opacity-0'), 10);
 
         document.getElementById('display-name').innerText = data.name;
-        document.getElementById('display-title').innerText = data.currentTitle.prefix + ' ' + data.currentTitle.root;
+        showTitle(document.getElementById('display-title'), titleText(data.currentTitle), '18px');
         document.getElementById('display-points').innerText = data.points + ' pts';
         document.getElementById('display-room').innerText = data.room;
         document.getElementById('display-bus').innerText = data.bus;
@@ -561,7 +562,7 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
                 
                 const titleSpan = document.createElement('span');
                 titleSpan.className = "text-[9px] font-bold text-indigo-500 bg-white px-2 py-0.5 rounded-md w-max mt-1.5 uppercase tracking-wider border border-indigo-100";
-                titleSpan.textContent = r.title;
+                showTitle(titleSpan, r.title, '16px');
                 
                 el.appendChild(nameSpan); el.appendChild(titleSpan); rmContainer.appendChild(el);
             });
@@ -572,8 +573,17 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
         if (data.masterTitles) calculateUnlockedTitles();
     }
 
+    // An emoji title has no root
+    function titleText(t) { return (t.prefix + ' ' + t.root).trim(); }
+    // Titles are in small print, too small for an emoji by itself
+    function isEmojiTitle(text) { return !!text && !/[\p{L}]/u.test(text); }
+    function showTitle(el, text, emojiSize) {
+        el.textContent = text;
+        el.style.fontSize = isEmojiTitle(text) ? emojiSize : '';
+    }
+
     function calculateUnlockedTitles() {
-        unlockedTitles = { prefixes: [], roots: [] };
+        unlockedTitles = { prefixes: [], roots: [], emojis: [] };
         const weekDays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
         const now = new Date();
         const realCurrentDayStr = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][now.getDay()];
@@ -616,6 +626,11 @@ const qualifies = (titleObj) => {
 
         studentData.masterTitles.prefixes.forEach(t => { if(qualifies(t)) unlockedTitles.prefixes.push(t.name); });
         studentData.masterTitles.roots.forEach(t => { if(qualifies(t)) unlockedTitles.roots.push(t.name); });
+        // Data saved on the phone by an older version has no emojis
+        const emojis = studentData.masterTitles.emojis || [];
+        emojis.forEach(t => { if(qualifies(t)) unlockedTitles.emojis.push(t.name); });
+        document.getElementById('title-types').classList.toggle('hidden', !emojis.length);
+        populateDropdown('emoji-select', emojis, unlockedTitles.emojis, studentData.currentTitle.prefix);
         populateDropdown('prefix-select', studentData.masterTitles.prefixes, unlockedTitles.prefixes, studentData.currentTitle.prefix);
         populateDropdown('root-select', studentData.masterTitles.roots, unlockedTitles.roots, studentData.currentTitle.root);
     }
@@ -641,18 +656,35 @@ const qualifies = (titleObj) => {
         });
     }
 
-    function updatePreview() { document.getElementById('modal-preview').innerText = document.getElementById('prefix-select').value + ' ' + document.getElementById('root-select').value; }
-    function openTitleModal() { document.getElementById('title-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('title-modal-content').classList.remove('translate-y-full'); }, 10); updatePreview(); }
+    function pickedTitle() {
+        const value = id => document.getElementById(id).value;
+        return titleType === 'emoji' ? { prefix: value('emoji-select'), root: '' } : { prefix: value('prefix-select'), root: value('root-select') };
+    }
+    function updatePreview() { showTitle(document.getElementById('modal-preview'), titleText(pickedTitle()) || '🔒', '32px'); }
+    function setTitleType(type) {
+        titleType = type;
+        document.getElementById('title-words').classList.toggle('hidden', type !== 'words');
+        document.getElementById('title-emoji').classList.toggle('hidden', type !== 'emoji');
+        document.querySelectorAll('#title-types button').forEach(b => {
+            const on = b.getAttribute('data-arg') === type;
+            b.setAttribute('aria-pressed', on);
+            ['bg-white', 'shadow-sm', 'text-indigo-700'].forEach(c => b.classList.toggle(c, on));
+            b.classList.toggle('text-slate-500', !on);
+        });
+        updatePreview();
+    }
+    function openTitleModal() { document.getElementById('title-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('title-modal-content').classList.remove('translate-y-full'); }, 10); setTitleType(!studentData.currentTitle.root && (studentData.masterTitles.emojis || []).length ? 'emoji' : 'words'); }
     function closeTitleModal() { document.getElementById('title-modal-content').classList.add('translate-y-full'); setTimeout(() => { document.getElementById('title-modal').classList.add('hidden'); }, 300); }
     
     function saveTitle() {
         const btn = document.getElementById('save-title-btn');
-        const pre = document.getElementById('prefix-select').value, root = document.getElementById('root-select').value;
+        const pick = pickedTitle();
+        if (!pick.prefix) { showToast("You haven't unlocked an emoji yet.", "error"); return; }
         btn.innerHTML = '<span class="material-symbols-outlined text-sm animate-spin">refresh</span> Saving...'; 
         btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
 
-        callServer('saveTitle', { prefix: pre, root: root }).then(res => {
-            document.getElementById('display-title').innerText = res.prefix + ' ' + res.root;
+        callServer('saveTitle', pick).then(res => {
+            showTitle(document.getElementById('display-title'), titleText(res), '18px');
             studentData.currentTitle = {prefix: res.prefix, root: res.root};
             safeStorageSet('hms_local_student_' + DATA_VERSION + '_' + injectedKey, JSON.stringify(studentData));
             closeTitleModal(); showToast("Title updated!", "success");
@@ -1034,7 +1066,7 @@ const style = getBusStyle(busNum);
                 playsContextHtml = `<div class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider text-right">${playsCount} Day${playsCount !== 1 ? 's' : ''}</div>`;
             }
             
-            let titleHtml = s.studentTitle ? `<div class="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[12px]">stars</span> ${escapeHTML(s.studentTitle)}</div>` : '';
+            let titleHtml = s.studentTitle ? `<div class="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[12px]">stars</span> <span${isEmojiTitle(s.studentTitle) ? ' style="font-size:16px"' : ''}>${escapeHTML(s.studentTitle)}</span></div>` : '';
 
             const busMatch = s.bus ? s.bus.toString().trim().match(/\d+/) : null;
             const busNum = busMatch ? busMatch[0] : "default";
@@ -1069,7 +1101,7 @@ let busPillClass = getBusStyle(busNum).pill;
 /* ==========================================
  * TAPS
  * ========================================== */
-const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setWordlyDiff, switchDrawerGame, switchItineraryDay, switchLbView, switchTab, toggleBatterySaver, toggleItineraryView };
+const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setTitleType, setWordlyDiff, switchDrawerGame, switchItineraryDay, switchLbView, switchTab, toggleBatterySaver, toggleItineraryView };
 function reloadPage() { location.reload(); }
 
 document.addEventListener('click', e => {
@@ -1078,4 +1110,4 @@ document.addEventListener('click', e => {
     const fn = ACTIONS[el.getAttribute('data-do')];
     if (fn) fn(...['data-arg', 'data-arg2'].filter(a => el.hasAttribute(a)).map(a => el.getAttribute(a)));
 });
-['prefix-select', 'root-select'].forEach(id => document.getElementById(id).addEventListener('change', updatePreview));
+['prefix-select', 'root-select', 'emoji-select'].forEach(id => document.getElementById(id).addEventListener('change', updatePreview));

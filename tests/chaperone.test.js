@@ -85,6 +85,22 @@ function makeServer() {
   ok('the tap sends itself when signal returns', s.tabs.RoomChecks && s.tabs.RoomChecks.length === 2, s.tabs.RoomChecks);
   ok('and only once', /Up to date/.test(await text(p, '#status-text')), await text(p, '#status-text'));
 
+  // ---- titles
+  await p.click('[data-act=title-pick]');
+  await p.locator('[data-act=title-open]').first().click();
+  await p.click('[data-act=title-type][data-y=E]');
+  await p.fill('#title-text', 'Brave 😊');
+  await p.click('[data-act=title-confirm]');
+  ok('an emoji title can\'t have words', await p.locator('#title-text').isVisible());
+  await p.fill('#title-text', '🇺🇸🦅');
+  await p.waitForTimeout(400);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/chaperone-emoji-title.png' });
+  await p.click('[data-act=title-confirm]');
+  await p.waitForTimeout(1500);
+  const given = (s.tabs.Bestow_Title || [])[1] || [];
+  ok('an emoji title is saved as one', given[3] === 'Emoji' && /🇺🇸🦅/.test(given[4]), given);
+  ok('and reads back as one', s.ctx.readTitles_(s.ctx.SpreadsheetApp.getActiveSpreadsheet())[0].y === 'E');
+
   // ---- games
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
   ok('only games with an address are listed', await p.locator('[data-act=game]').count() === 1);
