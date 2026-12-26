@@ -544,11 +544,6 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
         document.getElementById('display-bus').innerText = data.bus;
         document.getElementById('display-chap').innerText = data.chaperone;
 
-        if (data.hawkAwards > 0) {
-            document.getElementById('hawk-badge-container').classList.remove('hidden');
-            document.getElementById('display-hawk-awards').innerText = data.hawkAwards;
-        }
-
         const rmContainer = document.getElementById('display-roommates');
         if (data.roommates && data.roommates.length > 0) {
             rmContainer.innerHTML = '';
@@ -600,7 +595,6 @@ const qualifies = (titleObj) => {
     if (studentData.tripActive === false) return false;
 
     if (cat === 'trivia') return studentData.points >= (parseInt(threshStr.replace(/[^0-9]/g, '')) || 0);
-    if (cat === 'hawk') return studentData.hawkAwards >= (parseInt(threshStr.replace(/[^0-9]/g, '')) || 0);
     if (cat === 'time') {
         let parts = threshStr.match(/(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(\d+)(?::(\d+))?\s*(am|pm))?/i);
         if (parts) {
