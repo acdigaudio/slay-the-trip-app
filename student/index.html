@@ -223,7 +223,7 @@
     
     <div id="title-modal" class="fixed inset-0 z-[60] hidden">
         <div class="absolute inset-0 bg-hms-900/60 backdrop-blur-sm" data-do="closeTitleModal"></div>
-        <div class="absolute bottom-0 w-full max-w-md bg-white rounded-t-[32px] shadow-2xl p-6 pb-10 transition-transform transform translate-y-full" style="left: 0; right: 0; margin: 0 auto;" id="title-modal-content">
+        <div class="absolute bottom-0 w-full max-w-md bg-white rounded-t-[32px] shadow-2xl p-6 pb-10 max-h-[88vh] overflow-y-auto overscroll-contain transition-transform transform translate-y-full" style="left: 0; right: 0; margin: 0 auto;" id="title-modal-content">
             <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-6"></div>
             <div class="flex justify-between items-center mb-6">
                 <h3 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2 tracking-tight"><span class="material-symbols-outlined text-indigo-500 text-3xl">military_tech</span> Equip Title</h3>
@@ -242,6 +242,11 @@
                 <p class="text-sm font-medium text-slate-500 mt-2 ml-1">An emoji is your whole title, with no words.</p></div>
                 <div class="pt-5 border-t border-slate-100 mt-6"><div class="flex justify-center"><div class="bg-indigo-50 border border-indigo-200 px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-inner"><span class="material-symbols-outlined text-indigo-500 text-xl">stars</span><span class="text-indigo-900 font-extrabold text-lg uppercase tracking-wide" id="modal-preview">Loading...</span></div></div></div>
                 <button id="save-title-btn" data-do="saveTitle" class="w-full mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition shadow-lg shadow-indigo-200 flex justify-center items-center gap-2 text-lg">Save Title</button>
+                <div id="titles-to-earn-box" class="hidden pt-5 border-t border-slate-100">
+                    <h4 class="font-extrabold text-slate-900 text-lg tracking-tight">Titles to earn</h4>
+                    <p class="text-sm font-medium text-slate-500 mb-3">Play the games to unlock these. New ones can take about 5 minutes to show up.</p>
+                    <div id="titles-to-earn" class="space-y-2"></div>
+                </div>
             </div>
         </div>
     </div>
