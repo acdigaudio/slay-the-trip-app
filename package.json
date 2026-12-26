@@ -2,6 +2,7 @@
   "name": "slay-the-trip-app",
   "private": true,
   "scripts": {
+    "pretest": "node tests/ticker.test.js",
     "styles": "node tools/build-styles.js",
     "brand": "node tools/build-brand.js",
     "test": "node tests/chaperone.test.js && node tests/student.test.js"

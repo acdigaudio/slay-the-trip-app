@@ -70,6 +70,7 @@ function makeServer(props) {
       const w = e.getBoundingClientRect().width; e.remove(); return w > 26;
     });
   });
+  ok('the ticker runs with no signal', await p.locator('#ticker-content').innerText().then(function (t) { return t.trim().length > 5; }) && await p.locator('#ticker-widget').isVisible());
   ok('every icon is in the saved icon font', !wide.length, wide);
   await p.click('#nav-itinerary');
   await p.waitForTimeout(400);
@@ -161,6 +162,22 @@ function makeServer(props) {
   ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 2);
   ok('answers never include keys or a roommate\'s email', !/1{32}|2{32}|two@/.test(JSON.stringify(s.call(ONE, 'load'))));
   ok('junk requests get an error', JSON.parse(s.post('{')).ok === false && JSON.parse(s.post('null')).ok === false);
+
+  // ---- the ticker
+  s.tabs.Settings = [['trip_active', 'FALSE'], ['Trip Start Date', new Date('2030-06-03T04:00:00Z')]]; s.fresh();
+  ok('the server sends the first day of the trip', s.call(ONE, 'load').data.student.settings.tripStart === '2030-06-03');
+  s.tabs.Settings[1][1] = '6/3/30'; s.fresh();
+  ok('typed as text too', s.call(ONE, 'load').data.student.settings.tripStart === '2030-06-03');
+  p = await c.newPage();
+  await p.clock.install({ time: new Date('2030-06-03T08:30:00') });
+  await p.goto(home + '?k=' + ONE);
+  const seen = [];
+  for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); seen.push(await text(p, '#ticker-content')); }
+  ok('the ticker follows the clock and the itinerary', /Good morning/.test(seen.join()) && /Up Next: *9:00 AM - Zoo & Garden/.test(seen.join().replace(/\s+/g, ' ')) && !/Other bus/.test(seen.join()), seen);
+  await p.clock.setSystemTime(new Date('2030-06-03T16:30:00'));
+  for (let i = 0; i < 20; i++) { await p.clock.runFor(4000); seen.push(await text(p, '#ticker-content')); }
+  ok('scores show in the afternoon, with names as text', /DC TRIVIA LEADERS[^]*Test <b>Two<\/b>/i.test(seen.join()), seen);
+  await p.close();
 
   // ---- a new version
   p = await c.open(home + '?k=' + ONE);

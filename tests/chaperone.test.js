@@ -30,7 +30,12 @@ function makeServer() {
     Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #'], ['6/1/2027', '9:00 AM', 'Zoo', '', '', 'All']],
     Config: [['Setting', 'Value'], ['Trip Start Date', '6/1/2027']]
   };
-  const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' });
+  const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' }, { STUDENTPORTAL: {
+    Students: [['Student Name', 'Email', 'Bus #'], ['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']],
+    Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title/Difficulty', 'Days Played', 'Name'],
+      ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
+      ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, ''], ['', '', '', '', '', '']]
+  } });
   s.email = function (link) { return s.ctx.welcomeEmailHtml_('Pat', link, 'Nurse'); };
   s.link = function () { return s.ctx.hostedUrl_(); };
   s.expire = function () { const p = JSON.parse(s.mem.get('b_ptr')); p.at -= 600000; s.mem.set('b_ptr', JSON.stringify(p)); s.mem.delete('b_failed'); };
@@ -150,6 +155,37 @@ function makeServer() {
   ok('someone removed loses the trip data', await p.locator('#gate').isVisible() && await p.evaluate(function () { return !localStorage.getItem('dcportal4:data'); }));
   await p.close();
   s.tabs.Chaperones = good; s.expire();
+
+  // ---- the ticker
+  ok('no scores until STUDENT_SHEET_ID is set', say(PAT).scores === null);
+  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL';
+  const got = say(PAT).scores.games;
+  ok('top players, chaperones included', got[0].game === 'Trivia' && got[0].players.join() === 'Test <b>One</b>,Pat Example,Test Two', got[0]);
+  ok('bus totals, students only', JSON.stringify(got[0].buses) === '[{"bus":"2","score":50},{"bus":"1","score":40}]', got[0].buses);
+  ok('Wordly: most days first, and the lowest average bus', got[3].players.join() === 'Test <b>One</b>,Test Two' && got[3].buses[0].bus === '1', got[3]);
+  ok('scores never include emails', !/@/.test(JSON.stringify(got)));
+  s.props.STUDENT_SHEET_ID = 'WRONG'; s.mem.delete('scores');
+  ok('a wrong sheet ID only leaves the scores out', say(PAT).ok && say(PAT).scores === null);
+  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; s.mem.delete('scores_busy');
+  // The app keeps the server's time, so the server moves to the trip as well.
+  const setClock = function (iso) { s.run('var realNow = realNow || Date.now, shift = ' + (Date.parse(iso) - Date.now()) + '; Date.now = function () { return realNow() + shift; }'); };
+  setClock('2027-06-01T08:30:00-04:00');
+  s.mem.delete('scores');
+  p = await c.newPage();
+  await p.clock.install({ time: new Date('2027-06-01T08:30:00-04:00') });
+  await p.goto(home + '?k=' + PAT);
+  const seen = [];
+  const watch = async function (n) { for (let i = 0; i < n; i++) { await p.clock.runFor(4000); seen.push((await text(p, '#rotator-slide')).replace(/\s+/g, ' ')); } };
+  await watch(12);
+  ok('the ticker follows the clock and the itinerary', /Good morning/.test(seen.join()) && /UP NEXT 9:00 AM · Zoo/i.test(seen.join()), seen);
+  ok('and leaves out the student count', !/in your group/.test(seen.join()));
+  await c.signal(false);
+  await p.clock.setSystemTime(new Date('2027-06-01T16:30:00-04:00'));
+  await watch(20);
+  ok('scores show with no signal, with their time and names as text', /DC TRIVIA LEADERS AS OF TUE [^,]* 1\. Test <b>One<\/b>/i.test(seen.join()), seen);
+  s.run('Date.now = realNow'); s.expire(); s.mem.delete('scores');
+  await c.signal(true);
+  await p.close();
 
   // ---- a new version
   web.version = 'v2'; web.extra = '\nwindow.NEW_VERSION = true;';

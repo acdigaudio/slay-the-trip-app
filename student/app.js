@@ -23,15 +23,12 @@
     let currentItineraryView = 'myBus'; 
     let currentItineraryDay = 'Monday';
 
+    // What it says and when comes from shared/ticker.js. This page adds the weather and the looks.
     let tickerItems = [];
-    let tickerInterval;
+    let tickerTimer;
+    let tickerData = null; // the last weather and scores this phone got
+    let tickerTurn = 0;    // times around, so each one has a different fact and game
 let currentWordlyDifficulty = 'Easy';
-let tickerWeatherHtml = null;
-let tickerItinerarySlides = [];
-let tickerIndividualPool = [];
-let tickerBusPool = [];
-let lastIndividualKey = null;
-let lastBusKey = null; 
 
 function setWordlyDiff(diff) {
     currentWordlyDifficulty = diff;
@@ -55,25 +52,10 @@ function setWordlyDiff(diff) {
         return styles[busNum] || { pill: fallbackPill, icon: fallbackIcon };
     }
 
-    // Shared ticker leaderboard helpers (hoisted so they aren't rebuilt on every refresh)
-    const TICKER_ORDINAL = ['1st', '2nd', '3rd'];
-    const TICKER_ORDINAL_COLOR = ['text-amber-400', 'text-slate-300', 'text-orange-400'];
-    const TICKER_SEP = '<span class="mx-1.5 text-slate-600">|</span>';
-
-    // A single ranked name — place + name, no stats (the drawer already shows those)
-    function tickerRankRow(i, nameHtml) {
-        return `<span class="whitespace-nowrap"><span class="${TICKER_ORDINAL_COLOR[i]} font-black text-[11px]">${TICKER_ORDINAL[i]}</span> <strong class="text-white">${nameHtml}</strong></span>`;
-    }
-
-    // Wraps a header (icon + label) around a row of ranked entries
-    function tickerLeaderCard(icon, iconColor, labelColor, label, rowsHtml) {
-        return `<div class="flex flex-col items-center justify-center gap-1"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] ${iconColor}">${icon}</span> <span class="${labelColor} font-bold uppercase tracking-wider text-[11px]">${label}</span></div><div class="flex flex-wrap items-center justify-center gap-y-1">${rowsHtml}</div></div>`;
-    }
-
     function parseFuzzyTime(timeStr) {
         if (!timeStr || timeStr === "TBD") return { start: 24, end: 24 };
         const normalized = timeStr.toLowerCase().trim();
-        const periods = { 'morning': { start: 6, end: 11.99 }, 'noon': { start: 12, end: 12.99 }, 'afternoon': { start: 12, end: 17.99 }, 'evening': { start: 18, end: 20.99 }, 'night': { start: 21, end: 23.99 } };
+        const periods = { 'morning': { start: 6, end: 11.99 }, 'afternoon': { start: 12, end: 17.99 }, 'noon': { start: 12, end: 12.99 }, 'midday': { start: 12, end: 12.99 }, 'evening': { start: 18, end: 20.99 }, 'night': { start: 21, end: 23.99 } };
         for (const [period, range] of Object.entries(periods)) {
             if (normalized.includes(period)) return range;
         }
@@ -210,6 +192,7 @@ function setWordlyDiff(diff) {
             safeStorageSet('hms_saved_key', injectedKey);
             safeStorageSet('hms_local_student_' + DATA_VERSION + '_' + injectedKey, JSON.stringify(payload.student));
             safeStorageSet('hms_itinerary', JSON.stringify(payload.itinerary));
+            if (payload.ticker && !payload.ticker.at) payload.ticker.at = Date.now();
             safeStorageSet('hms_ticker', JSON.stringify(payload.ticker));
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
@@ -278,17 +261,14 @@ function setWordlyDiff(diff) {
             btn.classList.add('text-emerald-400', 'bg-emerald-900/40');
             btn.classList.remove('text-slate-400', 'hover:bg-slate-800');
             document.body.classList.add('battery-saver-active');
-            if (tickerInterval) clearInterval(tickerInterval);
+            clearTimeout(tickerTimer);
             document.getElementById('ticker-widget').classList.add('hidden');
             if (!isInit) showToast("Power Saver ON: Animations paused.", "success");
         } else {
             btn.classList.remove('text-emerald-400', 'bg-emerald-900/40');
             btn.classList.add('text-slate-400', 'hover:bg-slate-800');
             document.body.classList.remove('battery-saver-active');
-            if (tickerItems.length > 0) {
-                document.getElementById('ticker-widget').classList.remove('hidden');
-                startTickerLoop();
-            }
+            buildTickerSlides(tickerData);
             if (!isInit) showToast("Power Saver OFF: Animations are back.", "success");
         }
     }
@@ -360,146 +340,98 @@ function getWeatherIcon(code) {
         return 'partly_cloudy_day'; 
     }
 
+// Starts the ticker with new weather and scores.
 function buildTickerSlides(data) {
-    tickerWeatherHtml = null;
-    tickerItinerarySlides = [];
-    tickerIndividualPool = [];
-    tickerBusPool = [];
-
-    if (data.weather) {
-        let dcIcon = getWeatherIcon(data.weather.dcCode);
-        let hanIcon = getWeatherIcon(data.weather.hanCode);
-        tickerWeatherHtml = `<span class="inline-flex items-center flex-wrap justify-center gap-1.5"><span class="material-symbols-outlined text-[22px] text-sky-400">${dcIcon}</span> <span class="text-sky-100">DC:</span> <strong class="text-white">${data.weather.dc}°F</strong> <span class="mx-1.5 text-slate-600">|</span> <span class="material-symbols-outlined text-[22px] text-sky-400">${hanIcon}</span> <span class="text-sky-100">Hanover:</span> <strong class="text-white">${data.weather.hanover}°F</strong></span>`;
-    }
-
-    // --- Itinerary: exactly 2 slots max (Now/Up Next, then Later) ---
-    if (cachedItinerary) {
-        let activeDay = getTripDay();
-        if (!['Monday', 'Tuesday', 'Wednesday', 'Thursday'].includes(activeDay)) activeDay = 'Monday';
-        const events = cachedItinerary[activeDay] || [];
-        const now = new Date();
-        const currentFloat = now.getHours() + (now.getMinutes() / 60);
-
-        let upcoming = [];
-        events.forEach(ev => {
-            if (!ev.time || ev.time === "TBD") return;
-            const timeRange = parseFuzzyTime(ev.time);
-
-            let evBusStr = (ev.bus || "All").toString().toLowerCase().trim();
-            let myBusStr = studentData.bus ? studentData.bus.toString().toLowerCase().trim() : "";
-            if (evBusStr !== "all" && evBusStr !== "" && myBusStr !== "" && !evBusStr.includes(myBusStr)) return;
-
-            if (timeRange.end < currentFloat) return; // already finished
-            const isNow = currentFloat >= timeRange.start && currentFloat <= timeRange.end;
-            upcoming.push({ ev, isNow, activeDay });
-        });
-
-        upcoming.slice(0, 2).forEach((item, i) => {
-            const ev = item.ev;
-            const evText = ev.event.toLowerCase();
-            let icon = "schedule", iconColor = "text-emerald-400";
-            if (evText.match(/eat|lunch|dinner|breakfast|meal|food|snack|break|party/)) { icon = "restaurant"; iconColor = "text-orange-400"; }
-            else if (evText.match(/hotel|check/)) { icon = "hotel"; iconColor = "text-indigo-400"; }
-            else if (evText.match(/bus|depart|arrive|travel/)) { icon = "directions_bus"; iconColor = "text-blue-400"; }
-            else if (evText.match(/museum|tour|visit|memorial|monument|smithsonian/)) { icon = "account_balance"; iconColor = "text-purple-400"; }
-
-            let stateLabel, labelColor;
-            if (i === 0) {
-                stateLabel = item.isNow ? "Now:" : "Up Next:";
-                labelColor = item.isNow ? "text-red-400 animate-pulse" : "text-amber-400";
-            } else {
-                stateLabel = "Later:";
-                labelColor = "text-slate-400";
-            }
-
-            let escapedEventName = encodeURIComponent(ev.event).replace(/'/g, "%27");
-            tickerItinerarySlides.push({
-                type: 'static',
-                html: `<span class="inline-flex items-center flex-wrap justify-center gap-1.5 cursor-pointer hover:opacity-80 transition" data-do="navigateToItineraryEvent" data-arg="${item.activeDay}" data-arg2="${escapedEventName}"><span class="material-symbols-outlined text-[22px] ${iconColor}">${icon}</span> <span class="${labelColor} font-bold">${stateLabel}</span> <strong class="text-white">${escapeHTML(ev.time)} - ${escapeHTML(ev.event)}</strong></span>`
-            });
-        });
-    }
-
-    // --- Leaderboard pools (randomly sampled each loop) ---
-    if (data.leaderboards) {
-        const lb = data.leaderboards;
-
-        const gameConfigs = [
-            { key: 'Artsy',    label: 'Artsy Idler',           icon: 'palette',        color: 'text-indigo-400',  labelColor: 'text-indigo-100',  fmt: s => '$' + formatAbbreviatedNumber(s), unit: '' },
-            { key: 'Artifact', label: 'Artifact Investigator', icon: 'travel_explore', color: 'text-emerald-400', labelColor: 'text-emerald-100', fmt: s => formatAbbreviatedNumber(s), unit: 'pts' },
-            { key: 'Trivia',   label: 'DC Trivia',             icon: 'quiz',           color: 'text-rose-400',    labelColor: 'text-rose-100',    fmt: s => formatAbbreviatedNumber(s), unit: 'pts' }
-        ];
-
-        // Individuals: Artsy / Artifact / Trivia — place + name only
-        gameConfigs.forEach(cfg => {
-            const top3 = (lb[cfg.key] || []).slice(0, 3);
-            if (top3.length === 0) return;
-            const rowsHtml = top3.map((s, i) => tickerRankRow(i, escapeHTML(s.name))).join(TICKER_SEP);
-            tickerIndividualPool.push({ key: cfg.key, html: tickerLeaderCard(cfg.icon, cfg.color, cfg.labelColor, cfg.label + ' Leaders', rowsHtml) });
-        });
-
-        // Bus totals: Artsy / Artifact / Trivia — these keep their score,
-        // since the bus slide's whole job is comparing point totals.
-        gameConfigs.forEach(cfg => {
-            const busList = (lb[cfg.key + '_Buses'] || []).slice(0, 3);
-            if (busList.length === 0) return;
-            const rowsHtml = busList.map(b =>
-                `<span class="whitespace-nowrap"><strong class="text-white">Bus ${escapeHTML(b.bus)}</strong> <span class="${cfg.color} font-extrabold">${cfg.fmt(b.total)}${cfg.unit ? ' ' + cfg.unit : ''}</span></span>`
-            ).join(TICKER_SEP);
-            tickerBusPool.push({ key: cfg.key, html: tickerLeaderCard('directions_bus', cfg.color, cfg.labelColor, cfg.label + ' Bus Leaders', rowsHtml) });
-        });
-
-        // Wordly (all 3 difficulties): individuals + bus, place + name only
-        ['Easy', 'Medium', 'Hard'].forEach(diff => {
-            const top3 = (lb['Wordly_' + diff] || []).slice(0, 3);
-            if (top3.length > 0) {
-                const rowsHtml = top3.map((s, i) => tickerRankRow(i, escapeHTML(s.name))).join(TICKER_SEP);
-                tickerIndividualPool.push({ key: 'Wordly_' + diff, html: tickerLeaderCard('match_word', 'text-amber-400', 'text-amber-100', `Wordly ${diff} Leaders`, rowsHtml) });
-            }
-
-            const busList = (lb['Wordly_' + diff + '_Buses'] || []).slice(0, 3);
-            if (busList.length > 0) {
-                const rowsHtml = busList.map((b, i) => tickerRankRow(i, 'Bus ' + escapeHTML(b.bus))).join(TICKER_SEP);
-                tickerBusPool.push({ key: 'Wordly_' + diff, html: tickerLeaderCard('directions_bus', 'text-amber-400', 'text-amber-100', `Wordly ${diff} Bus Leaders`, rowsHtml) });
-            }
-        });
-    }
-
-    regenerateTickerCycle();
-
-    if (tickerItems.length > 0) {
-        if (!batterySaverEnabled) {
-            document.getElementById('ticker-widget').classList.remove('hidden');
-            startTickerLoop();
-        }
-    } else {
-        document.getElementById('ticker-widget').classList.add('hidden');
-        if (tickerInterval) clearInterval(tickerInterval);
-    }
+    tickerData = data;
+    fillTicker();
+    document.getElementById('ticker-widget').classList.toggle('hidden', !tickerItems.length || batterySaverEnabled);
+    startTickerLoop();
 }
 
-function pickRandomFromPool(pool, lastKey) {
-    if (pool.length === 0) return null;
-    if (pool.length === 1) return pool[0];
-    let candidates = pool.filter(p => p.key !== lastKey);
-    if (candidates.length === 0) candidates = pool;
-    return candidates[Math.floor(Math.random() * candidates.length)];
+function tickerWeather() {
+    const w = tickerData && tickerData.weather;
+    if (!w || Date.now() - tickerData.at > 3 * 3600000) return ''; // old weather is worse than none
+    return `<span class="inline-flex items-center flex-wrap justify-center gap-1.5"><span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.dcCode)}</span> <span class="text-sky-100">DC:</span> <strong class="text-white">${w.dc}°F</strong> <span class="mx-1.5 text-slate-600">|</span> <span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.hanCode)}</span> <span class="text-sky-100">Hanover:</span> <strong class="text-white">${w.hanover}°F</strong></span>`;
 }
 
-function regenerateTickerCycle() {
-    tickerItems = [];
-    if (tickerWeatherHtml) tickerItems.push({ type: 'static', html: tickerWeatherHtml });
-    tickerItinerarySlides.forEach(s => tickerItems.push(s));
+const TRIP_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'];
 
-    const individualPick = pickRandomFromPool(tickerIndividualPool, lastIndividualKey);
-    if (individualPick) { tickerItems.push({ type: 'static', html: individualPick.html }); lastIndividualKey = individualPick.key; }
+// Works out what to show right now. Runs each time around, so it follows the clock.
+function fillTicker() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const settings = studentData.settings || {};
+    // Demo Day, or a sheet with no Trip Start Date, goes by the day of the week.
+    let tripDay = null;
+    if (settings.demoDay) tripDay = TRIP_DAYS.indexOf(getTripDay());
+    else if (!settings.tripStart) tripDay = studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
 
-    const busPick = pickRandomFromPool(tickerBusPool, lastBusKey);
-    if (busPick) { tickerItems.push({ type: 'static', html: busPick.html }); lastBusKey = busPick.key; }
+    const events = [];
+    TRIP_DAYS.forEach((name, day) => ((cachedItinerary || {})[name] || []).forEach(ev => events.push({ day: day, time: ev.time, item: ev.event, bus: ev.bus })));
+
+    const boards = (tickerData && tickerData.leaderboards) || {};
+    const scores = ['Trivia', 'Artsy', 'Artifact', 'Wordly_Easy', 'Wordly_Medium', 'Wordly_Hard'].map(game => ({
+        game: game,
+        players: (boards[game] || []).map(s => s.name),
+        buses: (boards[game + '_Buses'] || []).map(b => ({ bus: b.bus, score: b.total }))
+    }));
+    const at = tickerData && tickerData.at;
+    const old = at && Date.now() - at > 30 * 60000;
+
+    tickerItems = TripTicker.build({
+        audience: 'student',
+        date: now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()),
+        hour: now.getHours() + now.getMinutes() / 60,
+        tripStart: settings.tripStart, tripDay: tripDay,
+        events: events, bus: studentData.bus, scores: scores,
+        scoresNote: old ? 'as of ' + new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '',
+        turn: tickerTurn++
+    }).map(tickerSlide).filter(Boolean);
+}
+
+// The icon and color for something on the itinerary.
+function eventLook(name) {
+    if (/\beat|lunch|dinner|breakfast|meal|food|snack|\bbreak|party/i.test(name)) return { icon: 'restaurant', colorKey: 'orange' };
+    if (/hotel|check/i.test(name)) return { icon: 'hotel', colorKey: 'indigo' };
+    if (/\bbus|depart|arrive|travel/i.test(name)) return { icon: 'directions_bus', colorKey: 'blue' };
+    if (/museum|tour|visit|memorial|monument|smithsonian|theat/i.test(name)) return { icon: 'account_balance', colorKey: 'purple' };
+    return { icon: 'schedule', colorKey: 'emerald' };
+}
+
+// One message as HTML.
+function tickerSlide(m) {
+    if (m.kind === 'weather') return tickerWeather();
+    const icon = (name, color) => `<span class="material-symbols-outlined text-[22px] ${color}">${name}</span>`;
+
+    if (m.kind === 'plan') {
+        const look = eventLook(m.item);
+        const color = { orange: 'text-orange-400', indigo: 'text-indigo-400', blue: 'text-blue-400', purple: 'text-purple-400', emerald: 'text-emerald-400' }[look.colorKey];
+        const [label, labelColor] = { now: ['Now:', 'text-red-400 animate-pulse'], next: ['Up Next:', 'text-amber-400'], later: ['Later:', 'text-slate-400'] }[m.state];
+        return `<span class="inline-flex items-center flex-wrap justify-center gap-1.5 cursor-pointer hover:opacity-80 transition" data-do="navigateToItineraryEvent" data-arg="${TRIP_DAYS[m.day]}" data-arg2="${encodeURIComponent(m.item).replace(/'/g, '%27')}">${icon(look.icon, color)} <span class="${labelColor} font-bold">${label}</span> <strong class="text-white">${escapeHTML((m.time ? m.time + ' - ' : '') + m.item)}</strong></span>`;
+    }
+
+    // A small heading with something under it
+    const card = (name, color, labelColor, label, body) => `<div class="flex flex-col items-center justify-center gap-1"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] ${color}">${name}</span> <span class="${labelColor} font-bold uppercase tracking-wider text-[11px]">${escapeHTML(label)}</span></div><div class="flex flex-wrap items-center justify-center gap-y-1">${body}</div></div>`;
+
+    if (m.kind === 'players' || m.kind === 'buses') {
+        const [name, color, labelColor] = {
+            Artsy: ['palette', 'text-indigo-400', 'text-indigo-100'],
+            Artifact: ['travel_explore', 'text-emerald-400', 'text-emerald-100'],
+            Trivia: ['quiz', 'text-rose-400', 'text-rose-100']
+        }[m.game] || ['match_word', 'text-amber-400', 'text-amber-100'];
+        const rows = m.places.map((p, i) => `<span class="whitespace-nowrap"><span class="${['text-amber-400', 'text-slate-300', 'text-orange-400'][i]} font-black text-[11px]">${['1st', '2nd', '3rd'][i]}</span> <strong class="text-white">${escapeHTML(p.name)}</strong>${p.score ? ` <span class="${color} font-extrabold">${p.score}</span>` : ''}</span>`);
+        return card(m.kind === 'buses' ? 'directions_bus' : name, color, labelColor, m.label + (m.note ? ' ' + m.note : ''), rows.join('<span class="mx-1.5 text-slate-600">|</span>'));
+    }
+    if (m.label) {
+        const [name, color, labelColor] = { fact: ['lightbulb', 'text-amber-400', 'text-amber-100'], recap: ['map', 'text-emerald-400', 'text-emerald-100'], tomorrow: ['schedule', 'text-sky-400', 'text-sky-100'] }[m.kind];
+        return card(name, color, labelColor, m.label, `<span class="text-white">${escapeHTML(m.text)}</span>`);
+    }
+    const [name, color] = { hello: ['wb_sunny', 'text-amber-400'], night: ['bedtime', 'text-indigo-400'], countdown: ['luggage', 'text-sky-400'], tip: ['info', 'text-sky-400'], quiet: ['account_balance', 'text-slate-400'] }[m.kind];
+    return `<div class="flex items-center justify-center gap-3">${icon(name, color)}<span class="text-white">${escapeHTML(m.text)}</span></div>`;
 }
 
     function startTickerLoop() {
-        if (tickerInterval) clearInterval(tickerInterval);
+        clearTimeout(tickerTimer);
         if (batterySaverEnabled) return; 
 
         let idx = 0;
@@ -508,34 +440,20 @@ function regenerateTickerCycle() {
         const renderSlide = () => {
             content.style.opacity = 0;
             content.style.transform = "translateY(5px)";
-            setTimeout(() => {
-                if (tickerItems.length === 0 || !tickerItems[idx]) {
-                    document.getElementById('ticker-widget').classList.add('hidden');
-                    if (tickerInterval) clearInterval(tickerInterval);
-                    return;
-                }
-                let slideHTML = tickerItems[idx].html || "";
+            tickerTimer = setTimeout(() => {
+                if (idx >= tickerItems.length) { idx = 0; fillTicker(); }
+                if (!tickerItems.length) { document.getElementById('ticker-widget').classList.add('hidden'); return; }
+                content.innerHTML = tickerItems[idx++];
                 
-                content.innerHTML = slideHTML;
-                
-                const charCount = content.innerText.trim().length;
-                if (charCount > 90) {
-                    content.className = "absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 text-[12px] sm:text-[13px] font-medium text-center leading-snug";
-                } else if (charCount > 60) {
-                    content.className = "absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 text-[13px] sm:text-[14px] font-medium text-center leading-snug";
-                } else {
-                    content.className = "absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 text-[15px] sm:text-base font-medium text-center leading-snug";
-                }
+                const words = content.innerText.trim();
+                const size = words.length > 90 ? 'text-[12px] sm:text-[13px]' : words.length > 60 ? 'text-[13px] sm:text-[14px]' : 'text-[15px] sm:text-base';
+                content.className = "absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 " + size + " font-medium text-center leading-snug";
 
                 content.style.opacity = 1; content.style.transform = "translateY(0)";
-idx = idx + 1;
-            if (idx >= tickerItems.length) {
-                idx = 0;
-                regenerateTickerCycle(); // fresh random leaderboard picks for the next loop
-            }            }, 400); 
+                tickerTimer = setTimeout(renderSlide, TripTicker.readingTime(words));
+            }, 400); 
         };
         renderSlide(); 
-        tickerInterval = setInterval(renderSlide, 5000); 
     }
 
     function navigateToItineraryEvent(day, encodedEventName) {
@@ -834,14 +752,7 @@ const qualifies = (titleObj) => {
             const dot = clone.querySelector('.itin-dot');
             const timeMarker = clone.querySelector('.itin-time-marker');
             
-            const evText = ev.event.toLowerCase();
-            let icon = "schedule"; let colorKey = "emerald";
-
-            if (evText.match(/eat|lunch|dinner|breakfast|meal|food|snack|break|party/)) { icon = "restaurant"; colorKey = "orange"; }
-            else if (evText.match(/hotel|check/)) { icon = "hotel"; colorKey = "indigo"; }
-            else if (evText.match(/bus|depart|arrive|travel/)) { icon = "directions_bus"; colorKey = "blue"; }
-            else if (evText.match(/museum|tour|visit|memorial|monument|smithsonian/)) { icon = "account_balance"; colorKey = "purple"; }
-            
+            const { icon, colorKey } = eventLook(ev.event);
             const style = styles[colorKey];
 
             card.classList.replace('border-slate-200', style.border);

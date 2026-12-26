@@ -12,6 +12,7 @@ const FILES = [
   'logo.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/plus-jakarta-sans.woff2', 'fonts/plus-jakarta-sans-ext.woff2'
 ];
+FILES.push('ticker.js'); // from the shared folder. The publish workflow puts a copy here.
 const PREFIX = 'chaperone-'; // the student app will share this web address, so each cleans up only its own copies
 const CACHE = PREFIX + VERSION;
 
