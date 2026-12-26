@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>HMS DC Chaperone Portal</title>
+  <title>Monumental Crew</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- What this page may load and talk to. Add a site here before using it. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self' https://www.hanoverschools.org; connect-src https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="DC Portal">
+  <meta name="apple-mobile-web-app-title" content="Monumental">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -19,7 +19,7 @@
 </head>
 <body class="text-slate-800 antialiased">
   <!-- Icons: Font Awesome Free 6.4.0 by @fontawesome - https://fontawesome.com
-     License - https://fontawesome.com/license/free (Icons: CC BY 4.0). Built for the HMS DC Portal.
+     License - https://fontawesome.com/license/free (Icons: CC BY 4.0). Built for this app.
      Only the icons the app uses are here. To add one, copy its <symbol> from a Font Awesome SVG. -->
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
 <symbol id="i-address-book" viewBox="0 0 512 512"><path d="M96 0C60.7 0 32 28.7 32 64V448c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64H96zM208 288h64c44.2 0 80 35.8 80 80c0 8.8-7.2 16-16 16H144c-8.8 0-16-7.2-16-16c0-44.2 35.8-80 80-80zm-32-96a64 64 0 1 1 128 0 64 64 0 1 1 -128 0zM512 80c0-8.8-7.2-16-16-16s-16 7.2-16 16v64c0 8.8 7.2 16 16 16s16-7.2 16-16V80zM496 192c-8.8 0-16 7.2-16 16v64c0 8.8 7.2 16 16 16s16-7.2 16-16V208c0-8.8-7.2-16-16-16zm16 144c0-8.8-7.2-16-16-16s-16 7.2-16 16v64c0 8.8 7.2 16 16 16s16-7.2 16-16V336z"/></symbol>
@@ -76,8 +76,8 @@
 
   <!-- Loading screen -->
   <div id="splash" class="fixed inset-0 z-[9999] bg-[#0f172a] flex flex-col items-center justify-center px-6 text-center transition-opacity duration-300">
-    <div class="w-16 h-16 bg-blue-600 rounded-2xl shadow-lg flex items-center justify-center mb-6 text-white text-3xl"><i data-ic="building-columns"></i></div>
-    <h1 class="text-3xl font-extrabold text-white tracking-widest uppercase mb-4">HMS DC Portal</h1>
+    <img src="logo.svg" alt="" class="w-20 h-20 mb-6">
+    <h1 data-app-name class="text-3xl font-extrabold text-white tracking-widest uppercase mb-4">Monumental Crew</h1>
     <div id="splash-dots" class="flex gap-2">
       <div class="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce"></div>
       <div class="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce [animation-delay:150ms]"></div>
@@ -99,7 +99,7 @@
   <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-gray-200 shadow-sm">
     <div class="h-16 px-2 flex justify-between items-center relative max-w-2xl mx-auto">
       <button id="btn-eco" data-act="eco" aria-label="Power saver" title="Power saver" class="text-slate-300 p-3 rounded-full transition-colors text-2xl"><i data-ic="leaf"></i></button>
-      <img src="https://www.hanoverschools.org/sites/g/files/vyhlif3221/f/resize/imce/hawk-wings-200x124.png" alt="Hanover logo" data-act="about" class="h-12 w-auto object-contain absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 select-none p-1 cursor-pointer active:scale-95 transition-transform" title="App info">
+      <img src="logo.svg" alt="App info" data-act="about" class="h-12 w-auto object-contain absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 select-none p-1 cursor-pointer active:scale-95 transition-transform" title="App info">
       <button id="btn-refresh" data-act="refresh" aria-label="Refresh" title="Refresh" class="text-slate-400 p-3 rounded-full transition-colors text-2xl"><i data-ic="rotate-right"></i></button>
     </div>
     <button id="status" data-act="refresh" class="w-full h-7 flex items-center justify-center gap-2 text-[11px] font-bold border-t border-gray-100 text-slate-500 bg-slate-50/80">

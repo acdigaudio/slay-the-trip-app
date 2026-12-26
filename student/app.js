@@ -1,5 +1,5 @@
 /*
- * HMS in DC Student Portal - the screens
+ * The student app - the screens
  *
  * The data and the code that reads the sheet stay in Google Apps Script
  * (Student/Code.js in the private slay-the-trip repo). This page talks to it

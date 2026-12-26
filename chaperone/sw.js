@@ -9,14 +9,12 @@
 const VERSION = 'dev';
 const FILES = [
   './', 'app.js', 'config.js', 'styles.css', 'manifest.webmanifest',
-  'icon-180.png', 'icon-192.png', 'icon-512.png',
+  'logo.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/plus-jakarta-sans.woff2', 'fonts/plus-jakarta-sans-ext.woff2'
 ];
 FILES.push('ticker.js'); // from the shared folder. The publish workflow puts a copy here.
 const PREFIX = 'chaperone-'; // the student app will share this web address, so each cleans up only its own copies
 const CACHE = PREFIX + VERSION;
-const PICTURES = PREFIX + 'pictures';
-const LOGO = 'https://www.hanoverschools.org/sites/g/files/vyhlif3221/f/resize/imce/hawk-wings-200x124.png';
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (cache) {
@@ -27,13 +25,12 @@ self.addEventListener('install', function (e) {
       });
     }));
   }).then(function () { return self.skipWaiting(); }));
-  saveLogo().catch(function () { /* only a picture */ });
 });
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (names) {
     return Promise.all(names.filter(function (n) {
-      return n.indexOf(PREFIX) === 0 && n !== CACHE && n !== PICTURES;
+      return n.indexOf(PREFIX) === 0 && n !== CACHE;
     }).map(function (n) { return caches.delete(n); }));
   }).then(function () { return self.clients.claim(); }));
 });
@@ -41,19 +38,8 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   const req = e.request;
   if (req.method !== 'GET') return;
-  if (req.url === LOGO) {
-    e.respondWith(caches.match(LOGO).then(function (hit) { return hit || saveLogo(); }));
-    return;
-  }
   if (req.url.indexOf(self.registration.scope) !== 0) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
     return cache.match(req.mode === 'navigate' ? './' : req, { ignoreSearch: true });
   }).then(function (hit) { return hit || fetch(req); }));
 });
-
-function saveLogo() {
-  return fetch(LOGO, { mode: 'no-cors' }).then(function (r) {
-    const copy = r.clone();
-    return caches.open(PICTURES).then(function (c) { return c.put(LOGO, copy); }).then(function () { return r; });
-  });
-}

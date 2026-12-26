@@ -89,7 +89,7 @@ function makeServer(app, tabs, props, others) {
 
 // ---------------------------------------------------------------- the hosted page, like GitHub Pages
 const web = { version: 'v1', extra: '' };
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
 const site = http.createServer(function (q, a) {
   let p = q.url.split('?')[0];
   if (p.endsWith('/')) p += 'index.html';
@@ -116,7 +116,6 @@ async function phone(browser, server, ok) {
     if (u === EXEC && c.portal) return r.fulfill({ contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>Hotel wifi</h1>' });
     if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
     if (/GAME/.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Game here</p>' });
-    if (/hawk-wings/.test(u)) return r.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(ROOT, 'chaperone/icon-192.png')) });
     return r.abort();
   });
   c.signal = async function (on) { c.down = !on; await c.setOffline(!on); };

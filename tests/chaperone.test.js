@@ -195,7 +195,7 @@ function makeServer() {
   await c.signal(false);
   p = await c.open(home + '?k=' + PAT);
   ok('a new version arrives by the next open, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#me-name') === 'Pat Example');
-  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'chaperone-pictures,chaperone-v2');
+  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'chaperone-v2');
   await p.close();
   await c.close();
 

@@ -1,12 +1,12 @@
 {
-  "name": "HMS DC Chaperone Portal",
-  "short_name": "DC Portal",
+  "name": "Monumental Crew",
+  "short_name": "Monumental",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#ffffff",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

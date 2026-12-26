@@ -1,5 +1,5 @@
 /*
- * HMS DC Chaperone Portal - the screens (v5.0)
+ * The chaperone app - the screens (v5.0)
  *
  * The data and the code that reads the sheet stay in Google Apps Script
  * (Chaperone/Code.js in the private slay-the-trip repo). This page talks to it
@@ -24,7 +24,6 @@
     { id: 'Wordly', name: 'Wordly', icon: 'spell-check', color: 'bg-amber-100 text-amber-600', about: 'Guess the secret word in three difficulties. New words each day.' },
     { id: 'HMS2DC', name: 'The DC Trail', icon: 'bus', color: 'bg-sky-100 text-sky-600', about: 'Get the bus from Hanover to DC and back on a budget.' }
   ];
-  const LOGO = 'https://www.hanoverschools.org/sites/g/files/vyhlif3221/f/resize/imce/hawk-wings-200x124.png';
   const PREFIX = 'dcportal4:';
   const TIMING = {
     live: 20000, liveEco: 60000,   // Meds and Room Checks screens
@@ -1706,7 +1705,7 @@
   function openAbout() {
     let h = sheetHead('App Info', '');
     h += '<div class="p-5 flex flex-col gap-4 text-sm text-gray-700">';
-    h += '<div class="text-center"><img src="' + LOGO + '" alt="" class="h-16 mx-auto mb-3 opacity-80"><p class="font-extrabold text-lg text-slate-900 leading-tight">HMS DC Portal</p><p class="text-xs font-bold text-gray-400 mt-1">Version ' + APP_VERSION + '</p></div>';
+    h += '<div class="text-center"><img src="logo.svg" alt="" class="h-16 mx-auto mb-3"><p class="font-extrabold text-lg text-slate-900 leading-tight">' + esc(document.title) + '</p><p class="text-xs font-bold text-gray-400 mt-1">Version ' + APP_VERSION + '</p></div>';
     h += '<div class="bg-blue-50 border border-blue-100 rounded-2xl p-4"><p class="font-extrabold text-blue-900 mb-2">What\'s new</p><ul class="list-disc pl-4 space-y-1 text-blue-800 font-medium text-[13px] leading-snug">' +
       '<li>Opens with no signal, once it\'s saved on your phone.</li>' +
       '<li>Works in dead zones: your taps wait on your phone and send themselves.</li>' +
@@ -1716,7 +1715,7 @@
       '<li>Alerts are gone. We use the Remind app for those now.</li></ul></div>';
     h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
     h += '<div class="bg-slate-50 border border-slate-200 rounded-2xl p-4"><p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">' + ic('bug', 'text-slate-400') + ' Support &amp; Feedback</p><p class="text-[13px] font-medium text-slate-600 leading-relaxed mb-3">If something breaks, please let me know so I can fix it.</p>' +
-      (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=DC%20Portal%20Bug%20Report" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
+      (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=' + encodeURIComponent(document.title + ' Bug Report') + '" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
     h += '</div>';
     openSheet(h);
   }
