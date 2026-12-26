@@ -69,8 +69,8 @@ function makeServer(app, tabs, props, others) {
     UrlFetchApp: { fetchAll: function () { throw new Error('no weather here'); } },
     Utilities: {
       sleep: function () {},
-      DigestAlgorithm: { MD5: 'md5' }, Charset: { UTF_8: 'utf8' },
-      computeDigest: function (a, s) { return Array.from(crypto.createHash('md5').update(s).digest()).map(function (b) { return b > 127 ? b - 256 : b; }); },
+      DigestAlgorithm: { MD5: 'md5', SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: function (a, s) { return Array.from(crypto.createHash(a).update(s).digest()).map(function (b) { return b > 127 ? b - 256 : b; }); },
       getUuid: function () { return crypto.randomUUID(); },
       formatDate: function (d, tz, f) {
         const s = new Date(d).toLocaleDateString('en-CA', { timeZone: tz });

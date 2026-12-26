@@ -4,10 +4,12 @@
   "scripts": {
     "pretest": "node tests/ticker.test.js",
     "styles": "node tools/build-styles.js",
+    "styles:artsy": "node tools/build-artsy-styles.js",
     "brand": "node tools/build-brand.js",
     "test": "node tests/chaperone.test.js && node tests/student.test.js"
   },
   "devDependencies": {
+    "@phosphor-icons/core": "2.1.1",
     "playwright": "^1.50.0",
     "tailwindcss": "3.4.19"
   }
