@@ -8,6 +8,7 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 |---|---|
 | chaperone | The chaperone app |
 | student | The student app |
+| shared | What the tickers on both Home screens say, and when. To change the words, edit `ticker.js`. |
 | tools, tests | For working on the apps. Not published. |
 
 ## How it works with no signal

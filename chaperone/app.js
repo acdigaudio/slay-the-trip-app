@@ -53,7 +53,7 @@
     live: { night: '', rooms: [], med: [], titles: [], titleV: '' }, liveV: '',
     outbox: [],  // taps not sent yet
     sent: [],    // taps the server saved that haven't come back in the live log yet
-    games: {}, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
+    games: {}, scores: null, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
     ix: null, fold: null, stopped: false,
     view: 'home', checksMode: 'headcount', roomFilter: '', roomPendingOnly: false, hcMissingOnly: false,
     medTab: 'due', medDate: '', medSlot: '', medPickAt: 0, itinDate: '', itinScope: 'mybus',
@@ -189,7 +189,7 @@
   function owner() { return S.cred ? S.cred.k : ''; }
   function saveData() { S.saved = store.set('data', { u: owner(), dataV: S.dataV, bundle: S.bundle }); }
   function saveLive() { store.set('live', { u: owner(), liveV: S.liveV, night: S.live.night, rooms: S.live.rooms, med: S.live.med, titles: S.live.titles, titleV: S.live.titleV, sent: S.sent }); }
-  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, support: S.support }); }
+  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, scores: S.scores, support: S.support }); }
   function savePrefs() { store.set('prefs', S.prefs); }
   function saveOutbox() {
     if (!store.set('outbox', { u: owner(), list: S.outbox })) {
@@ -206,7 +206,7 @@
     const rc = store.get('rc');
     if (own(rc)) S.rc = { present: dict(rc.present), type: rc.type || '', value: rc.value || '' };
     const meta = store.get('meta');
-    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.support = meta.support || ''; }
+    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.scores = meta.scores || null; S.support = meta.support || ''; }
     const data = store.get('data');
     if (own(data) && data.bundle) { S.bundle = data.bundle; S.dataV = data.dataV || ''; S.saved = true; }
     const live = store.get('live');
@@ -313,6 +313,7 @@
     const userChanged = !S.user || !res.user || JSON.stringify(S.user) !== JSON.stringify(res.user);
     S.user = res.user;
     if (res.games) { S.games = res.games; S.support = res.support || ''; }
+    if (res.scores) S.scores = res.scores;
     S.lastOk = nowMs();
 
     const accepted = dict();
@@ -798,31 +799,75 @@
     $('quick').innerHTML = h;
   }
 
-  const Rot = { i: 0, timer: 0, slides: [] };
+  // ---- the ticker. What it says and when comes from shared/ticker.js.
+  const Rot = { i: 0, timer: 0, slides: [], turn: 0 };
   function renderRotator() {
-    const slides = [];
-    if (S.weather) slides.push(S.weather);
+    fillRotator();
+    if (Rot.i >= Rot.slides.length) Rot.i = 0;
+    const el = $('rotator-slide');
+    el.innerHTML = Rot.slides[Rot.i] || '';
+    el.style.opacity = '1';
+    clearTimeout(Rot.timer);
+    waitForNext();
+  }
+  /** Works out what to show right now. Runs each time around, so it follows the clock. */
+  function fillRotator() {
+    const dates = S.bundle.trip.dates.filter(isIso);
+    const start = dates[0] || '';
+    const ms = nowMs();
+    const old = S.scores && ms - S.scores.at > 30 * 60000;
+    const events = [];
+    (S.bundle.itin || []).forEach(function (e) {
+      // Days are dates, or names like "Monday" when the sheet has no dates.
+      let day = dates.indexOf(e.d);
+      if (day === -1 && !isIso(e.d)) day = dates.findIndex(function (d) { return dayLabel(e.d).toLowerCase().indexOf(dayLabel(d).slice(0, 3).toLowerCase()) === 0; });
+      if (day !== -1) events.push({ day: day, time: e.t, item: e.item, bus: e.bus });
+    });
+    const slides = TripTicker.build({
+      audience: 'chaperone', date: dayKey(ms), hour: minuteOfDay(ms) / 60,
+      tripStart: start, days: dates.length, events: events, bus: S.user && S.user.bus,
+      scores: S.scores && S.scores.games, scoresNote: old ? 'as of ' + dayLabel(dayKey(S.scores.at)).slice(0, 3) + ' ' + clockText(S.scores.at) : '',
+      turn: Rot.turn
+    }).map(tickerSlide).filter(Boolean);
     (S.bundle.msgs || []).forEach(function (m) {
       slides.push('<p class="text-slate-800 text-center font-bold text-lg leading-snug w-full px-3 whitespace-pre-line">' + linkify(m) + '</p>');
     });
-    if (S.ix.mine.length) {
-      slides.push('<p class="text-slate-800 text-center font-bold text-xl leading-snug w-full px-4">' + ic('clipboard-check', 'text-blue-500') + ' ' + plural(S.ix.mine.length, 'student') + ' in your group</p>');
-    }
     Rot.slides = slides;
-    const box = $('rotator');
-    box.classList.toggle('hidden', !slides.length);
-    if (Rot.i >= slides.length) Rot.i = 0;
-    if (slides.length) $('rotator-slide').innerHTML = slides[Rot.i];
-    clearInterval(Rot.timer);
-    if (slides.length > 1) Rot.timer = setInterval(nextSlide, S.prefs.eco ? 15000 : 6000);
+    $('rotator').classList.toggle('hidden', !slides.length);
+  }
+  /** One message as HTML. */
+  function tickerSlide(m) {
+    if (m.kind === 'weather') return S.weather;
+    const board = m.places && m.places.map(function (p, i) {
+      return '<p class="text-slate-800 font-bold leading-snug">' + (i + 1) + '. ' + esc(p.name) + (p.score ? ' <span class="text-blue-600">' + esc(p.score) + '</span>' : '') + '</p>';
+    }).join('');
+    const look = {
+      plan: ['clock', 'text-amber-500', { now: 'Now', next: 'Up next', later: 'Later' }[m.state]],
+      fact: ['building-columns', 'text-indigo-500', m.label], recap: ['map-location-dot', 'text-emerald-600', m.label],
+      tomorrow: ['calendar-days', 'text-sky-600', m.label], players: ['gamepad', 'text-blue-600', m.label], buses: ['bus', 'text-blue-600', m.label],
+      hello: ['sun', 'text-amber-500'], night: ['moon', 'text-indigo-500'], tip: ['circle-info', 'text-blue-500'],
+      quiet: ['building-columns', 'text-slate-400'], countdown: ['calendar-days', 'text-sky-600']
+    }[m.kind];
+    const body = board || '<p class="text-slate-800 font-bold text-lg leading-snug">' + (m.kind === 'plan' ? esc((m.time ? m.time + ' · ' : '') + m.item) : esc(m.text)) + '</p>';
+    return '<div class="w-full px-3 text-center">' +
+      '<p class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-1"><span class="' + look[1] + (look[2] ? '' : ' text-2xl') + '">' + ic(look[0]) + '</span> ' + esc(look[2] || '') + (m.note ? ' ' + esc(m.note) : '') + '</p>' + body + '</div>';
+  }
+  function waitForNext() {
+    if (Rot.slides.length > 1) Rot.timer = setTimeout(nextSlide, S.prefs.eco ? 15000 : TripTicker.readingTime($('rotator-slide').textContent));
   }
   function nextSlide() {
-    if (S.view !== 'home' || document.hidden) return;
+    if (S.view !== 'home' || document.hidden) { waitForNext(); return; }
     const el = $('rotator-slide');
-    const swap = function () { Rot.i = (Rot.i + 1) % Rot.slides.length; el.innerHTML = Rot.slides[Rot.i]; el.style.opacity = '1'; };
+    const swap = function () {
+      Rot.i++;
+      if (Rot.i >= Rot.slides.length) { Rot.i = 0; Rot.turn++; fillRotator(); }
+      el.innerHTML = Rot.slides[Rot.i] || '';
+      el.style.opacity = '1';
+      waitForNext();
+    };
     if (S.prefs.eco) { swap(); return; }
     el.style.opacity = '0';
-    setTimeout(swap, 450);
+    Rot.timer = setTimeout(swap, 450);
   }
 
   function weatherIcon(code) {

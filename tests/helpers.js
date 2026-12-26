@@ -12,36 +12,41 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const EXEC = 'https://script.google.com/macros/s/TEST/exec';
 
-/** tabs: { name: rows }. props: script properties. Code.js is read from slay-the-trip, next to this repo. */
-function makeServer(app, tabs, props) {
+/** tabs: { name: rows }. props: script properties. others: { id: tabs }, more spreadsheets. Code.js is read from slay-the-trip, next to this repo. */
+function makeServer(app, tabs, props, others) {
   const code = path.join(process.env.SERVER_REPO || path.join(ROOT, '..', 'slay-the-trip'), app, 'Code.js');
-  const sheetOf = function (name) {
-    const g = function () { return tabs[name]; };
-    const s = {
-      getName: function () { return name; },
-      getLastRow: function () { return g().length; },
-      getLastColumn: function () { return g().length ? g()[0].length : 0; },
-      setFrozenRows: function () {},
-      appendRow: function (r) { g().push(r); },
-      getRange: function (r, c, h, w) {
-        const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
-        const range = {
-          getValues: get,
-          getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
-          setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
-          setFontWeight: function () { return range; }
-        };
-        return range;
-      },
-      getDataRange: function () { return s.getRange(1, 1, g().length, s.getLastColumn()); }
+  const bookOf = function (tabs) {
+    const sheetOf = function (name) {
+      const g = function () { return tabs[name]; };
+      const s = {
+        getName: function () { return name; },
+        getLastRow: function () { return g().length; },
+        getLastColumn: function () { return g().length ? g()[0].length : 0; },
+        setFrozenRows: function () {},
+        appendRow: function (r) { g().push(r); },
+        getRange: function (r, c, h, w) {
+          const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
+          const range = {
+            getValues: get,
+            getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
+            setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
+            setFontWeight: function () { return range; }
+          };
+          return range;
+        },
+        getDataRange: function () { return s.getRange(1, 1, g().length, s.getLastColumn()); }
+      };
+      return s;
     };
-    return s;
+    return {
+      getSpreadsheetTimeZone: function () { return 'America/New_York'; },
+      getSheetByName: function (n) { return tabs[n] ? sheetOf(n) : null; },
+      insertSheet: function (n) { tabs[n] = []; return sheetOf(n); }
+    };
   };
-  const book = {
-    getSpreadsheetTimeZone: function () { return 'America/New_York'; },
-    getSheetByName: function (n) { return tabs[n] ? sheetOf(n) : null; },
-    insertSheet: function (n) { tabs[n] = []; return sheetOf(n); }
-  };
+  const book = bookOf(tabs);
+  const books = {};
+  Object.keys(others || {}).forEach(function (id) { books[id] = bookOf(others[id]); });
   const mem = new Map();
   const cache = {
     get: function (k) { return mem.has(k) ? mem.get(k) : null; },
@@ -54,7 +59,7 @@ function makeServer(app, tabs, props) {
   const html = function (text) { const o = { getContent: function () { return text; }, setTitle: function () { return o; }, addMetaTag: function () { return o; } }; return o; };
   const ctx = vm.createContext({
     console: { log: function () {}, warn: function () {}, error: function () {} },
-    SpreadsheetApp: { getActiveSpreadsheet: function () { return book; }, flush: function () {} },
+    SpreadsheetApp: { getActiveSpreadsheet: function () { return book; }, openById: function (id) { if (!books[id]) throw new Error('no such sheet'); return books[id]; }, flush: function () {} },
     CacheService: { getScriptCache: function () { return cache; } },
     LockService: { getScriptLock: function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {} }; } },
     PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; } }; } },
@@ -88,6 +93,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 
 const site = http.createServer(function (q, a) {
   let p = q.url.split('?')[0];
   if (p.endsWith('/')) p += 'index.html';
+  if (p.endsWith('/ticker.js')) p = '/shared/ticker.js'; // the publish workflow copies it into each app
   const file = path.join(ROOT, path.normalize(p));
   if (!fs.existsSync(file)) { a.statusCode = 404; a.end(); return; }
   let body = fs.readFileSync(file);
