@@ -20,32 +20,32 @@
     ],
     chaperone: [
       'Good morning, and thank you for doing this. Coffee is encouraged.',
-      'Good morning! Busy day ahead. Count heads early and often.',
+      'Good morning! Busy day ahead. Stay hydrated!',
       'Good morning! It\'s day 3, and they still have more energy than we do.',
-      'Good morning! Last day. The rooms need one more good look before we go.'
+      'Good morning! Last day. Double check outlets and fridges!'
     ]
   };
   const NIGHT = {
     student: [
-      'Day 1 is done! Plug in your phone, then get some sleep. Good night!',
-      'Good night! Charge your phone, set out tomorrow\'s clothes and get some sleep.',
+      'Day 1 is done! Text your parents good night and then get some sleep. Good night!',
+      'Good night! Charge your phone and get some sleep.',
       'Last night in DC! Charge your phone and pack what you can. Good night!',
-      'Almost home! Thank a chaperone, a teacher and your bus driver tonight.'
+      'Almost home! Thank your chaperones and bus driver.'
     ],
     chaperone: [
       'Day 1 is done. Charge your phone, and thank you.',
-      'Day 2 is done. Charge your phone, and rest those feet.',
+      'Day 2 is done. Rest those feet.',
       'Last night in DC. Charge your phone, and remind your rooms to pack.',
       'Almost home. Thank you for making this trip happen.'
     ]
   };
   const LATE = {
     student: 'It\'s late! Tomorrow you will be glad if you go to sleep now.',
-    chaperone: 'It\'s late. Hope your hallway is quiet.'
+    chaperone: 'Hope your hallway is quiet.'
   };
   const TIPS = {
     student: [
-      'This app opens with no signal. Games need one, so wifi is a good time to play.',
+      'Don\'t forget your water bottle! Pack light for walking around.',
       'Tap refresh while you\'re on wifi, and today\'s plan is saved on your phone.'
     ],
     chaperone: [
