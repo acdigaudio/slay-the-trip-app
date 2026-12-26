@@ -81,6 +81,7 @@ function makeServer(app, tabs, props, others) {
   vm.runInContext(fs.readFileSync(code, 'utf8'), ctx);
   return {
     tabs: tabs, props: props, mem: mem, ctx: ctx, posts: [],
+    addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     run: function (js) { return vm.runInContext(js, ctx); },
     post: function (body) { this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
     page: function (params) { return ctx.doGet({ parameter: params }).getContent(); }

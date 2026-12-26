@@ -21,13 +21,15 @@ function makeServer(props) {
     Students: [head,
       ['Test Student One', 'one@example.org', ONE, '101', '1', 'Pat Example', 'Tired', 'Student'],
       ['Test <b>Two</b>', 'two@example.org', TWO, '101', '1', 'Pat Example', 'Tired', 'Student']],
-    'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Brave', 'Adj', 'Default', ''], ['Locked', 'Adj', 'Trivia', '500'], ['Student', 'Root', 'Default', '']],
+    'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Brave', 'Adj', 'Default', ''], ['Locked', 'Adj', 'Trivia', '500'], ['Student', 'Root', 'Default', ''],
+      ['😊', 'Emoji', '', ''], ['', 'Emoji', '', ''], ['🏆', 'Emoji', 'Trivia', '500']],
     Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Zoo & Garden', '', '1 Example St'], ['Monday', '1:00 PM', '2', 'Other bus lunch', '', '']],
     Settings: [['demo day', 'Monday'], ['trip_active', 'TRUE']],
     Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title', 'Days'], ['two@example.org', 'DC Trivia', 40, '', 1]],
     Log_Titles: [['When', 'Name', 'Adj', 'Root']],
     Error_Log: [['When', 'Name', 'Error']]
   }, Object.assign({ Trivia: 'https://script.google.com/macros/s/GAME/exec' }, props));
+  s.game = function (name, rows) { s.addBook(s.run('GAMES.' + name + '.sheet'), rows ? { Scores: rows } : {}); };
   s.fresh = function () { s.mem.clear(); };
   s.call = function (key, fn, args) { return JSON.parse(s.post(JSON.stringify({ cred: { k: key }, fn: fn, args: args }))); };
   return s;
@@ -102,6 +104,27 @@ function makeServer(props) {
   await p.click('#save-title-btn');
   await p.waitForTimeout(600);
   ok('then saves', s.tabs.Log_Titles.length === 2 && /brave student/i.test(await text(p, '#display-title')), s.tabs.Log_Titles);
+  await p.click('[data-do=openTitleModal]');
+  await p.click('[data-do=setTitleType][data-arg=emoji]');
+  ok('an emoji is the whole title', await text(p, '#modal-preview') === '😊' && !await p.locator('#prefix-select').isVisible());
+  ok('blank emoji rows and locked ones are left out of the menu', (await p.locator('#emoji-select option').allTextContents()).join() === '😊');
+  ok('a title to earn says how', /🏆 EMOJI/i.test(await p.locator('#titles-to-earn').textContent()));
+  await p.waitForTimeout(400);
+  await shot(p, 'emoji-title');
+  await p.click('#save-title-btn');
+  await p.waitForTimeout(600);
+  const row = s.tabs.Log_Titles[2] || [];
+  ok('it saves with no root', row[2] === '😊' && row[3] === '' && await text(p, '#display-title') === '😊', row);
+  await shot(p, 'emoji-home');
+  await p.click('[data-do=openTitleModal]');
+  ok('the menu reopens on the emoji', await p.locator('#emoji-select').isVisible());
+  await p.waitForTimeout(400);
+  await p.click('[data-do=closeTitleModal].rounded-full');
+  await p.waitForTimeout(400);
+  // The sheet's formulas put the emoji in the adjective column and leave the root blank
+  s.tabs.Students[1][6] = '😊'; s.tabs.Students[1][7] = ''; s.fresh();
+  ok('the sheet copy shows only the emoji too', JSON.stringify(s.call(ONE, 'load').data.student.currentTitle) === '{"prefix":"😊","root":""}');
+  ok('and so do roommates', s.call(TWO, 'load').data.student.roommates[0].title === '😊');
   await p.click('#manual-refresh-btn');
   await p.waitForTimeout(600);
   ok('refresh works and clears the badge', /up to date/.test(await text(p, '#toast-container')) && !await p.locator('#offline-badge').isVisible());
@@ -159,9 +182,73 @@ function makeServer(props) {
   // ---- what the server lets the page do
   ok('no key, no data', s.call('', 'load').data.student.success === false && !s.call('', 'leaderboards').ok && !s.call('', 'saveTitle', {}).ok);
   ok('only listed functions can be called', ['warmUpGlobalCaches', 'doGet', 'constructor', '__proto__', ''].every(function (f) { return s.call(ONE, f).ok === false; }));
-  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 2);
+  ok('a locked emoji, or a word with no root, is refused', ['🏆', 'Brave', ''].every(function (t) { return /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: t, root: '' }).msg); }));
+  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 3);
   ok('answers never include keys or a roommate\'s email', !/1{32}|2{32}|two@/.test(JSON.stringify(s.call(ONE, 'load'))));
   ok('junk requests get an error', JSON.parse(s.post('{')).ok === false && JSON.parse(s.post('null')).ok === false);
+
+  // ---- titles earned in the games
+  {
+    const g = makeServer();
+    const one = 'one@example.org', two = 'two@example.org';
+    const at = function (day, h) { return new Date('2027-06-0' + day + 'T' + (h || '14') + ':00:00Z'); };
+    g.tabs['Master Titles'] = [['Title Name', 'Type', 'Unlock Category', 'Threshold', 'Secret'],
+      ['Tired', 'Adj', '', '', ''], ['Student', 'Root', '', '', ''],
+      ['Flawless', 'Adj', 'Trivia Best Day', 'Get 10 right in one day', ''], ['Loyal', 'Adj', 'Trivia Days', 'Play on 2 days', ''],
+      ['Comeback Kid', 'Root', 'Trivia Comeback', 'Beat your last score by 3', 'Yes'], ['Bus Hero', 'Root', 'Bus Trivia', 'Your bus earns 40 pts', ''],
+      ['Wordsmith', 'Root', 'Wordly Solved', 'Solve 5 puzzles', ''], ['Fearless', 'Adj', 'Wordly Hard', 'Solve 1 hard puzzle', ''],
+      ['Triple Threat', 'Root', 'Wordly Sweep', 'On 1 day, solve all three', ''], ['Mind Reader', 'Root', 'Wordly Fewest', 'Solve one in 2 guesses', 'TRUE'],
+      ['Clutch', 'Adj', 'Wordly Last Guess', 'Solve 1 on your last guess', 'yes'], ['Speechless', 'Adj', 'Wordly Missed', 'Miss 1 puzzle', 'yes'],
+      ['Curator', 'Root', 'Artifact Score', 'Score 15', ''], ['Relentless', 'Adj', 'Artifact Records', 'Set 2 records', ''],
+      ['Avant-Garde', 'Adj', 'Artsy Stages', 'Finish 2 art shows', ''], ['🤑', 'Emoji', 'Artsy Auctions', 'Sell 1 piece', ''],
+      ['Popular', 'Adj', 'Artsy Likes', 'Get 2 likes', ''], ['Art Critic', 'Root', 'Artsy Fan', 'Like 1 piece', ''],
+      ['Trailblazer', 'Root', 'Trail Trips', 'Finish 1 trip', ''], ['Sightseer', 'Root', 'Trail Sites', 'See 10 sites', ''], ['Thrifty', 'Adj', 'Trail Money', 'Get home with $50 after 5 sites', ''],
+      ['Stranded', 'Adj', 'Trail Stranded', 'Lose 1 trip', 'yes'], ['Legendary', 'Adj', 'Games  Played', 'Play 5 games', ''],
+      ['Typo', 'Adj', 'Wordly Solvd', 'Solve 1', ''], ['No Number', 'Adj', 'Wordly Solved', 'Solve some', ''],
+      ['Quiet Friend', 'Root', 'Admin', 'Test <b>Two</b>', '']];
+    g.game('Trivia', [['Time', 'Name', 'Email', 'Score', 'Day', 'Answers'], [at(1), 'x', one, 6, 'Monday', ''], [at(2), 'x', one, 10, 'Tuesday', '']]);
+    g.game('Wordly', [['Time', 'Name', 'Email', 'Score', 'Day', 'Difficulty'], [at(1), 'x', one, 2, 'Monday', 'easy'], [at(1), 'x', one, 6, 'Monday', 'medium'], [at(1), 'x', 'ONE@example.org ', 4, 'Monday', 'hard'], [at(2), 'x', one, 'X', 'Tuesday', 'easy']]);
+    g.game('Artifact', [['Time', 'Name', 'Email', 'Score', 'Accuracy'], [at(1), 'x', one, 4, 57], [at(1), 'x', one, 15, 83]]);
+    g.game('Artsy', [['Time', 'Name', 'Email', 'Score', 'Title', 'Image', 'Liked By', 'Likes'], ['2027-06-01T14:00:00Z', 'x', one, 5e9, 'The Sad Dream of Toast (High School)', '', 'two@example.org,one@example.org', 2]]);
+    g.game('Trail', [['Time', 'Name', 'Email', 'Completed', 'Seconds', 'Morale', 'Sites', 'Souvenirs', 'Round Trip', 'Money'], [at(1), 'x', one, true, 300, 80, 10, 1, 1, 12], [at(1), 'x', one, true, 300, 80, 4, 1, 2, 90], [at(1), 'x', two, false, '', 0, 12, 5, 0, 60]]);
+    const of = function (key) { const m = g.call(key, 'load').data.student.masterTitles; return m.prefixes.concat(m.roots, m.emojis); };
+    const got = function (list) { return list.filter(function (t) { return t.unlocked && t.group; }).map(function (t) { return t.name; }).sort().join(); };
+    const mine = of(ONE), theirs = of(TWO);
+    ok('titles unlock from what was done in the games', got(mine) === ['Avant-Garde', 'Bus Hero', 'Clutch', 'Comeback Kid', 'Curator', 'Fearless', 'Flawless', 'Legendary', 'Loyal', 'Mind Reader', 'Popular', 'Relentless', 'Sightseer', 'Speechless', 'Trailblazer', 'Triple Threat'].sort().join(), got(mine));
+    ok('and only for the player who did it', got(theirs) === 'Art Critic,Bus Hero,Quiet Friend,Stranded', got(theirs));
+    const find = function (list, name) { return list.find(function (t) { return t.name === name; }); };
+    ok('the hint and how far along', find(mine, 'Wordsmith').hint === 'Solve 5 puzzles' && find(mine, 'Wordsmith').now === 3 && find(mine, 'Wordsmith').need === 5, find(mine, 'Wordsmith'));
+    const sent = JSON.stringify(mine) + JSON.stringify(theirs.filter(function (t) { return !t.unlocked; }));
+    ok('phones never get a secret\'s name or how to earn it', !/Stranded|Lose 1/.test(JSON.stringify(mine)) && !/Mind Reader|2 guesses/.test(JSON.stringify(theirs)) && theirs.filter(function (t) { return t.name === '???'; }).length === 4);
+    ok('or who was given a title', !/Two/.test(sent) && find(mine, 'Quiet Friend').hint === 'Given by a chaperone');
+    ok('an earned title can be saved, a locked one or ??? can\'t', g.call(ONE, 'saveTitle', { prefix: 'Clutch', root: 'Triple Threat' }).ok && !g.call(ONE, 'saveTitle', { prefix: 'Thrifty', root: 'Student' }).ok && !g.call(TWO, 'saveTitle', { prefix: '???', root: 'Student' }).ok);
+    g.addBook(g.run('GAMES.Trail.sheet'), { Runs: [['Email']] }); g.fresh();
+    ok('a game nobody has played yet is fine', !/Trailblazer/.test(got(of(ONE))) && /Curator/.test(got(of(ONE))));
+    g.run('GAMES.Artifact.sheet = "GONE"'); g.fresh();
+    ok('a game that can\'t be read only locks its own titles', !/Curator/.test(got(of(ONE))) && /Fearless/.test(got(of(ONE))));
+    g.tabs.Settings = [['trip_active', 'FALSE']]; g.fresh();
+    ok('nothing is earned before the trip', got(of(ONE)) === '');
+    // On the phone
+    g.tabs.Settings = [['demo day', 'Monday'], ['trip_active', 'TRUE']]; g.run('GAMES.Artifact.sheet = "BACK"'); g.addBook('BACK', {}); g.fresh();
+    const gc = await helpers.phone(browser, g, ok);
+    const q = await gc.open(home + '?k=' + ONE);
+    ok('the first open doesn\'t announce old titles', !/New title/.test(await text(q, '#toast-container')));
+    await q.click('[data-do=openTitleModal]');
+    await q.locator('details[data-group=Wordly] summary').click();
+    ok('the list shows hints, progress and secrets', /Solve 5 puzzles/.test(await text(q, 'details[data-group=Wordly]')) && /3\/5/.test(await text(q, 'details[data-group=Wordly]')) && /\?\?\?/.test(await text(q, '#titles-to-earn').then(async function () { return q.locator('#titles-to-earn').textContent(); })));
+    await q.waitForTimeout(400);
+    await q.locator('details[data-group=Wordly]').scrollIntoViewIfNeeded();
+    await q.evaluate(function () { const m = document.getElementById('title-modal-content'); m.scrollTop = document.getElementById('titles-to-earn-box').offsetTop - 20; });
+    await q.waitForTimeout(200);
+    await shot(q, 'titles-to-earn');
+    await q.evaluate(function () { document.querySelector('#title-modal-content [data-do=closeTitleModal]').click(); });
+    await q.waitForTimeout(400);
+    g.game('Wordly', [['Time', 'Name', 'Email', 'Score', 'Day', 'Difficulty']].concat([1, 2, 3, 4, 5].map(function (n) { return [at(1), 'x', one, 2, 'Monday', 'hard']; }))); g.fresh();
+    await q.click('#manual-refresh-btn');
+    await q.waitForTimeout(700);
+    ok('a new title is announced', /New title: Wordsmith/.test(await text(q, '#toast-container')), await text(q, '#toast-container'));
+    await gc.close();
+  }
 
   // ---- the ticker
   s.tabs.Settings = [['trip_active', 'FALSE'], ['Trip Start Date', new Date('2030-06-03T04:00:00Z')]]; s.fresh();

@@ -1354,7 +1354,10 @@
     }, 4000);
   }
 
-  // ---- TITLES (students wear them in their app: a first word, then a second word)
+  // ---- TITLES (students wear them in their app: a first word then a second word, or one emoji title by itself)
+  const TITLE_TYPES = { A: 'First word', R: 'Second word', E: 'Emoji' };
+  /** Emoji only: at least one, and no letters. The server checks the same way. */
+  function isEmoji(v) { return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(v) && !/\p{L}/u.test(v); }
   function titleKey(e) { return e.y + '|' + String(e.v).trim().toLowerCase().replace(/\s+/g, ' '); }
   /** Every title this phone knows about: the sheet's, then taps on their way. Removed ones are left out. */
   function titleEntries() {
@@ -1376,7 +1379,7 @@
     if (!list.length) return '';
     return '<div class="flex flex-col gap-2 mb-3">' + list.map(function (e) {
       const can = e.id && S.user && (S.user.elevated || e.by === S.user.name);
-      return '<div class="flex items-center gap-3 bg-white border border-amber-100 rounded-xl px-3 py-2"><div class="flex-1 min-w-0"><p class="font-extrabold text-gray-900 break-words">' + esc(e.v) + '</p><p class="text-xs font-bold text-gray-500">' + (e.y === 'R' ? 'Second word' : 'First word') + (e.by ? ' · from ' + esc(e.by) : '') + (e.pending ? ' · waiting to send' : '') + '</p></div>' +
+      return '<div class="flex items-center gap-3 bg-white border border-amber-100 rounded-xl px-3 py-2"><div class="flex-1 min-w-0"><p class="font-extrabold text-gray-900 break-words">' + esc(e.v) + '</p><p class="text-xs font-bold text-gray-500">' + (TITLE_TYPES[e.y] || TITLE_TYPES.A) + (e.by ? ' · from ' + esc(e.by) : '') + (e.pending ? ' · waiting to send' : '') + '</p></div>' +
         (can ? '<button data-act="title-remove" data-id="' + esc(e.id) + '" class="flex-shrink-0 text-xs font-extrabold text-slate-600 bg-white border border-slate-200 px-3 py-2 rounded-xl">Remove</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
@@ -1406,7 +1409,7 @@
     const tab = function (y, label) { return '<button data-act="title-type" data-y="' + y + '" class="seg flex-1 py-2 text-sm font-bold rounded-xl">' + label + '</button>'; };
     openSheet(sheetHead('Title for ' + esc(s.n), 'It shows up in their app within about an hour') +
       '<div class="p-5 flex flex-col gap-4">' +
-      '<div class="flex p-1 bg-gray-200 rounded-2xl">' + tab('A', 'First word') + tab('R', 'Second word') + '</div>' +
+      '<div class="flex p-1 bg-gray-200 rounded-2xl">' + Object.keys(TITLE_TYPES).map(function (y) { return tab(y, TITLE_TYPES[y]); }).join('') + '</div>' +
       '<div><input id="title-text" type="text" maxlength="30" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Title" class="w-full px-4 h-14 rounded-2xl border border-gray-200 text-lg font-bold shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white">' +
       '<p id="title-hint" class="text-sm font-medium text-gray-500 mt-2 ml-1"></p></div>' +
       '<div id="title-chips"></div>' +
@@ -1418,8 +1421,8 @@
   function renderTitleType() {
     const y = S.titleFor.y;
     setSeg('[data-act="title-type"]', 'data-y', y);
-    $('title-text').placeholder = y === 'R' ? 'Explorer' : 'Brave';
-    $('title-hint').innerHTML = y === 'R' ? 'Like Explorer in “Brave <b>Explorer</b>”. An emoji is fine too.' : 'Like Brave in “<b>Brave</b> Explorer”. An emoji is fine too.';
+    $('title-text').placeholder = y === 'E' ? '🦅' : y === 'R' ? 'Explorer' : 'Brave';
+    $('title-hint').innerHTML = y === 'E' ? 'Just the emoji, with no words. It’s their whole title.' : y === 'R' ? 'Like Explorer in “Brave <b>Explorer</b>”. An emoji is fine too.' : 'Like Brave in “<b>Brave</b> Explorer”. An emoji is fine too.';
     const seen = dict();
     const used = titleEntries().filter(function (e) {
       const t = titleKey(e);
@@ -1437,6 +1440,7 @@
     const s = S.ix.stu[f.k];
     const v = $('title-text').value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
     if (!s || !v) { toast('Type a title first.', 'warn'); return; }
+    if (f.y === 'E' && !isEmoji(v)) { toast('Use only emoji here. For words, pick First word or Second word.', 'warn'); return; }
     const e = { t: 'title', id: uid(), at: nowMs(), k: f.k, y: f.y, v: v };
     if (titlesOf(f.k).some(function (x) { return titleKey(x) === titleKey(e); })) { toast(shortName(s) + ' already has that title.', 'warn'); return; }
     closeSheet();
