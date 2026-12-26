@@ -52,7 +52,7 @@
     live: { night: '', rooms: [], med: [], titles: [], titleV: '' }, liveV: '',
     outbox: [],  // taps not sent yet
     sent: [],    // taps the server saved that haven't come back in the live log yet
-    games: {}, scores: null, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
+    games: {}, play: '', scores: null, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
     ix: null, fold: null, stopped: false,
     view: 'home', checksMode: 'headcount', roomFilter: '', roomPendingOnly: false, hcMissingOnly: false,
     medTab: 'due', medDate: '', medSlot: '', medPickAt: 0, itinDate: '', itinScope: 'mybus',
@@ -188,7 +188,7 @@
   function owner() { return S.cred ? S.cred.k : ''; }
   function saveData() { S.saved = store.set('data', { u: owner(), dataV: S.dataV, bundle: S.bundle }); }
   function saveLive() { store.set('live', { u: owner(), liveV: S.liveV, night: S.live.night, rooms: S.live.rooms, med: S.live.med, titles: S.live.titles, titleV: S.live.titleV, sent: S.sent }); }
-  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, scores: S.scores, support: S.support }); }
+  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, play: S.play, scores: S.scores, support: S.support }); }
   function savePrefs() { store.set('prefs', S.prefs); }
   function saveOutbox() {
     if (!store.set('outbox', { u: owner(), list: S.outbox })) {
@@ -205,7 +205,7 @@
     const rc = store.get('rc');
     if (own(rc)) S.rc = { present: dict(rc.present), type: rc.type || '', value: rc.value || '' };
     const meta = store.get('meta');
-    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.scores = meta.scores || null; S.support = meta.support || ''; }
+    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.play = meta.play || ''; S.scores = meta.scores || null; S.support = meta.support || ''; }
     const data = store.get('data');
     if (own(data) && data.bundle) { S.bundle = data.bundle; S.dataV = data.dataV || ''; S.saved = true; }
     const live = store.get('live');
@@ -311,7 +311,7 @@
     if (res.tz && res.tz !== S.tz) { S.tz = res.tz; resetFormatters(); }
     const userChanged = !S.user || !res.user || JSON.stringify(S.user) !== JSON.stringify(res.user);
     S.user = res.user;
-    if (res.games) { S.games = res.games; S.support = res.support || ''; }
+    if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; }
     if (res.scores) S.scores = res.scores;
     S.lastOk = nowMs();
 
@@ -1612,7 +1612,7 @@
     $('games-back').classList.add('hidden');
     $('game-stage').classList.add('hidden');
     $('game-list').classList.remove('hidden');
-    const list = GAMES.filter(function (g) { return S.games[g.id]; });
+    const list = GAMES.filter(function (g) { return S.play && S.games[g.id]; });
     $('game-list').innerHTML = '<div class="max-w-2xl mx-auto flex flex-col gap-3">' + (list.length ? list.map(function (g) {
       return '<button data-act="game" data-game="' + g.id + '" class="w-full text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center gap-4 active:scale-[0.99] transition-transform">' +
         '<span class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-2xl ' + g.color + '">' + ic(g.icon) + '</span>' +
@@ -1622,7 +1622,7 @@
   }
   function loadGame(id, again) {
     const g = GAMES.filter(function (x) { return x.id === id; })[0];
-    if (!g || !S.games[id]) return;
+    if (!g || !S.games[id] || !S.play) return;
     Game.id = id;
     $('game-title').textContent = g.name;
     $('games-back').classList.remove('hidden');
@@ -1632,8 +1632,9 @@
     if (navigator.onLine === false) { gameMessage('Games need a signal to open.', true); return; }
     gameMessage('Opening ' + g.name + '…', false);
     Game.timer = setTimeout(function () { gameMessage('This is taking a while. Your signal may be weak.', true); }, 15000);
+    // The play key, never this person's own key: that one opens health information.
     // A new address each time, or the browser keeps waiting on the request that got stuck.
-    $('game-frame').src = S.games[id] + '?k=' + encodeURIComponent(owner()) + (again ? '&try=' + Date.now() : '');
+    $('game-frame').src = S.games[id] + '?k=' + encodeURIComponent(S.play) + (again ? '&try=' + Date.now() : '');
   }
   function gameMessage(text, retry) {
     $('game-loading').classList.remove('hidden');

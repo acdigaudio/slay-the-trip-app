@@ -91,6 +91,8 @@ function makeServer() {
   await p.click('[data-act=game]');
   await p.waitForTimeout(500);
   ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
+  const gameKey = new URL(await p.getAttribute('#game-frame', 'src')).searchParams.get('k');
+  ok('the game gets the play key, not the chaperone\'s own', gameKey === s.ctx.playKey_(PAT) && gameKey !== PAT, gameKey);
   await p.close();
 
   // ---- hotel wifi sign-in page, wrong links, removed people
