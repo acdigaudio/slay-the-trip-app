@@ -20,4 +20,4 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 
 ## Working on it
 
-`npm install` once. `npm test` opens the app in a browser against the real server code (expects `slay-the-trip` in the folder next to this one) and a made-up spreadsheet, and cuts the signal. Run `npm run styles` after using a new Tailwind class.
+`npm install` once. `npm test` opens the app in a browser against the real server code (expects `slay-the-trip` in the folder next to this one) and a made-up spreadsheet, and cuts the signal. Run `npm run styles` after using a new Tailwind class. The app names, logo and icons come from `tools/build-brand.js`: change them there and run `npm run brand`.

@@ -172,7 +172,7 @@ function makeServer(props) {
   await c.signal(false);
   p = await c.open(home + '?k=' + ONE);
   ok('a new version arrives by the next open, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#display-name') === 'Test Student One');
-  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'student-pictures,student-v2');
+  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'student-v2');
   await c.close();
 
   // ---- the old address
