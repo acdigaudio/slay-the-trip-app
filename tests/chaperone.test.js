@@ -205,6 +205,25 @@ function makeServer() {
   await c.signal(true);
   await p.close();
 
+  // ---- the location test in App Info
+  p = await c.open(home + '?k=' + PAT);
+  const sent = s.posts.length;
+  const locTest = async function () {
+    await p.click('[data-act=loc-test]');
+    await p.waitForFunction(function () { return /Took/.test(document.getElementById('loc-result').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    return text(p, '#loc-result');
+  };
+  await p.click('[data-act=about]');
+  let loc = await locTest();
+  ok('the location test says when location is refused', /Location was refused/.test(loc) && /not from the Home Screen/.test(loc), loc);
+  await c.grantPermissions(['geolocation']);
+  await c.setGeolocation({ latitude: 38.8893, longitude: -77.0502, accuracy: 20 });
+  loc = await locTest();
+  ok('and when it works, without showing where', /Location works/.test(loc) && /66 feet/.test(loc) && !/38\.8|77\.0/.test(loc), loc);
+  ok('and sends no position', !s.posts.slice(sent).some(function (b) { return /38\.8|77\.0/.test(b); }));
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/location-test.png' });
+  await p.close();
+
   // ---- a new version
   web.version = 'v2'; web.extra = '\nwindow.NEW_VERSION = true;';
   p = await c.open(home + '?k=' + PAT);

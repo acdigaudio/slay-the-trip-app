@@ -1712,6 +1712,8 @@
     let h = sheetHead('App Info', '');
     h += '<div class="p-5 flex flex-col gap-4 text-sm text-gray-700">';
     h += '<div class="text-center"><img src="logo.svg" alt="" class="h-16 mx-auto mb-3"><p class="font-extrabold text-lg text-slate-900 leading-tight">' + esc(document.title) + '</p><p class="text-xs font-bold text-gray-400 mt-1">Version ' + APP_VERSION + '</p></div>';
+    h += '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm"><p class="font-extrabold text-gray-800 mb-1">Location test</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed mb-3">Checks whether this app may use your phone\'s location. Nothing is saved or sent.</p>' +
+      '<button data-act="loc-test" class="w-full bg-blue-600 text-white font-extrabold py-3.5 rounded-2xl">Test my location</button><div id="loc-result" role="status"></div></div>';
     h += '<div class="bg-blue-50 border border-blue-100 rounded-2xl p-4"><p class="font-extrabold text-blue-900 mb-2">What\'s new</p><ul class="list-disc pl-4 space-y-1 text-blue-800 font-medium text-[13px] leading-snug">' +
       '<li>Opens with no signal, once it\'s saved on your phone.</li>' +
       '<li>Works in dead zones: your taps wait on your phone and send themselves.</li>' +
@@ -1724,6 +1726,40 @@
       (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=' + encodeURIComponent(document.title + ' Bug Report') + '" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
     h += '</div>';
     openSheet(h);
+  }
+  /**
+   * A temporary check, before the bus map is built: may the app use location when it's opened
+   * from an iPhone's Home Screen? The position itself is never shown, saved or sent.
+   */
+  function testLocation() {
+    const box = $('loc-result');
+    const icon = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+    const from = icon ? 'Opened from the Home Screen icon.' : 'Opened in a browser, not from the Home Screen icon.';
+    const started = Date.now();
+    let before = 'unknown', done = false, timer = 0;
+    const show = function (good, title, detail) {
+      box.innerHTML = '<div class="mt-3 flex gap-3 items-start text-sm font-medium text-slate-700"><span class="text-base mt-0.5 ' + (good === null ? 'text-sky-500' : good ? 'text-emerald-500' : 'text-red-600') + '">' +
+        ic(good === null ? 'circle-info' : good ? 'circle-check' : 'circle-xmark') + '</span><div><p class="font-extrabold">' + esc(title) + '</p><p>' + esc(detail) + '</p></div></div>';
+    };
+    const finish = function (good, title, detail) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      show(good, title, detail + ' ' + from + ' Permission before the test: ' + before + '. Took ' + Math.round((Date.now() - started) / 1000) + ' seconds.');
+    };
+    if (!navigator.geolocation) { finish(false, 'Location isn\'t available', 'This app has no access to location at all.'); return; }
+    show(null, 'Checking…', 'If your phone asks, tap Allow.');
+    // Some iPhones have never answered at all, so stop waiting after a minute.
+    timer = setTimeout(function () { finish(false, 'No answer', 'The phone never replied.'); }, 60000);
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (r) { before = r.state; }).catch(function () { /* stays unknown */ });
+    }
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      finish(true, 'Location works', 'Found this phone to within about ' + Math.round(pos.coords.accuracy * 3.281).toLocaleString() + ' feet.');
+    }, function (err) {
+      const why = { 1: 'Location was refused', 2: 'Location wasn\'t found', 3: 'Location took too long' }[err.code] || 'Location failed';
+      finish(false, why, 'Code ' + err.code + (err.message ? ': ' + err.message : '') + '.');
+    }, { maximumAge: 0, timeout: 30000 });
   }
   function openDataCheck() {
     const c = S.bundle.check || [];
@@ -1807,6 +1843,7 @@
       schedule();
     },
     about: openAbout,
+    'loc-test': testLocation,
     retry: function () {
       $('splash-retry').classList.add('hidden');
       $('splash-dots').classList.remove('hidden');
