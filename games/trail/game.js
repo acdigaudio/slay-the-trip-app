@@ -41,11 +41,17 @@ const PACE_SETTINGS = {
   reckless: { label: 'Reckless', milesMin: 22, milesMax: 42, moraleDrain: 6 }
 };
 
+// This repo is public, so teachers' names come from the game's script: TEACHERS in HMS2DC/Code.js.
+let teachers = {};
+function withNames(text) {
+  return text.replace(/\{(\w+)\}/g, function (all, who) { return teachers[who] || 'A teacher'; });
+}
+
 const DRIVE_EVENTS = [
   { text: "\uD83D\uDEA8 Traffic jam ahead. Lose morale.", morale: -10 },
   { text: "\uD83C\uDFB5 Someone brought a Bluetooth speaker. Vibes are good.", morale: 5 },
   { text: "You spot a Chick-fil-A from the highway... the bus doesn't stop.", morale: -5 },
-  { text: "Mrs. Nantel starts a trivia game over the mic.", morale: 8 },
+  { text: "{trivia} starts a trivia game over the mic.", morale: 8 },
   { text: "Pothole! Your snacks go flying.", morale: -3, snacks: -8 },
   { text: "A sing-along breaks out in the back of the bus.", morale: 10 },
   { text: "The bus AC is struggling. It's getting warm.", morale: -12 },
@@ -55,17 +61,17 @@ const DRIVE_EVENTS = [
   { text: "You found a crumpled $10 bill wedged under the seat.", morale: 0, budget: 10 },
   { text: "Your favorite aunt Venmos you $20!", morale: 6, budget: 20 },
   { text: "Your buddy breaks out a Switch & 2 controllers!.", morale: 10},
-  { text: "Mr. Birolini puts on a movie. It's cheesy, but entertaining.", morale: 4, snacks: -1 },
+  { text: "{leader} puts on a movie. It's cheesy, but entertaining.", morale: 4, snacks: -1 },
   { text: "Rest stop! Everyone piles off for the bathroom.", morale: 4 },
   { text: "Group nap time. Peaceful.", morale: 5 },
   { text: "Someone's playing music without headphones again.", morale: -6 },
   { text: "You cross a state line. Mild excitement.", morale: 2 },
   { text: "Someone starts a rumor the rest stop has a Shake Shack. It does not.", morale: -4 },
-  { text: "You win the \"guess how many miles left\" game the Mr. Brooks started.", morale: 6 },
+  { text: "You win the \"guess how many miles left\" game {miles} started.", morale: 6 },
   { text: "The bus radio catches a song everyone somehow knows the words to.", morale: 7 },
   { text: "You switch seats and catch a really pretty sunset out the window.", morale: 5 },
   { text: "Someone's gum ends up on the seat. Not yours. Still gross.", morale: -4 },
-  { text: "Ms. Welch hands out mints. Small victories.", morale: 3, snacks: 1 },
+  { text: "{mints} hands out mints. Small victories.", morale: 3, snacks: 1 },
   { text: "Someone's AirPod rolls under three rows of seats. A full rescue mission begins.", morale: 3 },
   { text: "A twenty-minute debate breaks out over whether a hot dog counts as a sandwich. No one wins.", morale: 4 },
   { text: "Your seatmate falls asleep on your shoulder. Kind of sweet, kind of a dead arm.", morale: 4 },
@@ -207,7 +213,7 @@ const DC_EVENTS = [
 const DEATH_MESSAGES = {
   drive: [
     "Your phone died. You spent the next 200 miles staring at the seatback pocket.",
-    "Mr. Birolini confiscated your phone for the rest of the ride.",
+    "{leader} confiscated your phone for the rest of the ride.",
     "You lost the aisle seat argument. Morale never recovered.",
     "The bus bathroom was... an experience. Morale: gone."
   ],
@@ -273,6 +279,8 @@ const isOnTheRoad = function () { return ['leg1', 'dc', 'leg3'].indexOf(gameStat
 
 Play.start({
   ready(data, recent) {
+    teachers = data.teachers || {};
+    document.getElementById('store-leader').textContent = teachers.leader || 'the teacher';
     // Trips this phone finished may not be on the sheet yet.
     const trips = recent.filter(function (i) { return i.fn === 'save' && i.args.run.completed; })
       .map(function (i) { return i.args.run.roundTripNum; });
@@ -510,7 +518,7 @@ function resolveDriveEvent() {
   }
   const event = DRIVE_EVENTS[Math.floor(Math.random() * DRIVE_EVENTS.length)];
   applyEventEffects(event);
-  return event.text;
+  return withNames(event.text);
 }
 
 // Shared by any event pool that uses the morale/snacks/budget shape
@@ -869,7 +877,7 @@ function checkForGameOver(context) {
   clearPersistedState();
 
   const pool = DEATH_MESSAGES[context] || DEATH_MESSAGES.drive;
-  const message = pool[Math.floor(Math.random() * pool.length)];
+  const message = withNames(pool[Math.floor(Math.random() * pool.length)]);
   const tipPool = DEATH_TIPS[context] || DEATH_TIPS.drive;
   const tip = pickRandom(tipPool);
 

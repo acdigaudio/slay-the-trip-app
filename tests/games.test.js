@@ -191,6 +191,8 @@ function makeStudent() {
 
   await openGame('HMS2DC');
   await f.locator('.play-button', { hasText: 'Start' }).click();
+  const lead = S.HMS2DC.run('TEACHERS.leader');
+  ok('teachers\' names come from the script', await f.locator('#store-leader').innerText() === lead && await inGame(function () { return withNames('{leader} puts on a movie.'); }) === lead + ' puts on a movie.');
   await f.locator('#store-items-home button').nth(1).click();
   await f.locator('#embark-btn').click();
   await f.locator('[data-do=continueJourney]').click();
