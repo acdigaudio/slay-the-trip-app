@@ -29,6 +29,7 @@ function makeServer(app, tabs, props, others) {
           const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
           const range = {
             getValues: get,
+            setValue: function (v) { g()[r - 1][c - 1] = v; },
             getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
             setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
             setFontWeight: function () { return range; }
