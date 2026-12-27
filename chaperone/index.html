@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Monumental Crew</title>
+  <title>Monumental Chaperone</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- What this page may load and talk to. Add a site here before using it. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
@@ -77,7 +77,7 @@
   <!-- Loading screen -->
   <div id="splash" class="fixed inset-0 z-[9999] bg-[#0f172a] flex flex-col items-center justify-center px-6 text-center transition-opacity duration-300">
     <img src="logo.svg" alt="" class="w-20 h-20 mb-6">
-    <h1 data-app-name class="text-3xl font-extrabold text-white tracking-widest uppercase mb-4">Monumental Crew</h1>
+    <h1 data-app-name class="text-3xl font-extrabold text-white tracking-widest uppercase mb-4">Monumental Chaperone</h1>
     <div id="splash-dots" class="flex gap-2">
       <div class="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce"></div>
       <div class="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce [animation-delay:150ms]"></div>
@@ -270,7 +270,7 @@
     <div class="bar-safe bg-white border-b border-gray-200 shrink-0">
       <div class="h-9 flex items-center justify-between">
         <button id="games-back" data-act="games-back" class="hidden h-full px-4 text-blue-600 font-bold text-sm inline-flex items-center gap-1.5 flex-shrink-0"><i data-ic="chevron-left"></i> Games</button>
-        <h2 id="game-title" class="flex-1 min-w-0 px-4 font-extrabold text-sm text-slate-900 truncate"></h2>
+        <h2 data-games-name id="game-title" class="flex-1 min-w-0 px-4 font-extrabold text-sm text-slate-900 truncate">Monumental Games</h2>
         <button data-act="games-close" aria-label="Close games" class="h-full px-6 text-slate-500 text-base inline-flex items-center flex-shrink-0"><i data-ic="xmark"></i></button>
       </div>
     </div>

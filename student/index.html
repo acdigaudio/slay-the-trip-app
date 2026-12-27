@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Monumental</title>
+    <title>Monumental Student</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <!-- What this page may load and talk to. Add a site here before using it. Scripts inside the HTML (onclick="...") don't run: use data-do. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
@@ -23,7 +23,7 @@
     <div id="app-loading" class="fixed inset-0 z-[99998] bg-[#0f172a] flex flex-col items-center justify-center transition-opacity duration-500">
         <div class="flex flex-col items-center">
             <img src="logo.svg" alt="" class="w-20 h-20 mb-6">
-            <h1 data-app-name class="text-3xl font-black text-white tracking-widest uppercase mb-4">Monumental</h1>
+            <h1 data-app-name class="text-3xl font-black text-white text-center tracking-widest uppercase mb-4">Monumental Student</h1>
             <div class="flex gap-2">
                 <div class="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0s;"></div>
                 <div class="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0.15s;"></div>
@@ -135,13 +135,13 @@
             </div>
 
 <div id="tab-games" class="tab-content hidden opacity-0 translate-y-4 transition-all duration-300 transform">
-    <div class="flex items-center justify-between mb-6">
-        <div class="flex items-center gap-2">
+    <div class="flex items-center justify-between gap-1 mb-6">
+        <div class="flex items-center gap-1.5">
             <span class="material-symbols-outlined text-3xl text-amber-500">sports_esports</span>
-            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">Game Portal</h2>
+            <h2 data-games-name class="text-lg font-extrabold tracking-tight leading-tight text-slate-900">Monumental Games</h2>
         </div>
         <!-- Sleek Leaderboard Trigger Button -->
-        <button data-do="openLeaderboardDrawer" class="bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition-all text-xs font-bold uppercase tracking-wider">
+        <button data-do="openLeaderboardDrawer" class="bg-amber-50 border border-amber-200 text-amber-700 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition-all text-xs font-bold uppercase">
             <span class="material-symbols-outlined text-sm">trophy</span> Leaderboards
         </button>
     </div>

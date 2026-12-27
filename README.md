@@ -1,4 +1,4 @@
-# Slay the Trip: app screens
+# Monumental Trip: app screens
 
 The screens for the school trip apps, published with GitHub Pages so phones can keep a copy and open them with no signal.
 
