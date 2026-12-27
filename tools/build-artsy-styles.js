@@ -1,14 +1,14 @@
-// Rebuilds ArtsyIdler/BuiltStyles.html in the slay-the-trip repo (next to this one, or SERVER_REPO): the Tailwind
-// classes and icons the game uses. They're built in so the game never loads code from another website.
+// Rebuilds games/artsy/built.css: the Tailwind classes and icons Artsy Idler uses.
+// They're built in so the game never loads code from another website, and works with no signal.
 // Run  npm install  once, then  npm run styles:artsy  after using a new class or icon in the game.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const OUT = 'BuiltStyles.html';
-const dir = path.join(process.env.SERVER_REPO || path.join(__dirname, '..', '..', 'slay-the-trip'), 'ArtsyIdler');
-const pages = fs.readdirSync(dir).filter(function (f) { return /\.html$/.test(f) && f !== OUT; }).map(function (f) { return path.join(dir, f); });
+const OUT = 'built.css';
+const dir = path.join(__dirname, '..', 'games', 'artsy');
+const pages = fs.readdirSync(dir).filter(function (f) { return /\.(html|js)$/.test(f); }).map(function (f) { return path.join(dir, f); });
 const source = pages.map(function (f) { return fs.readFileSync(f, 'utf8'); }).join('\n');
 
 // ---- Tailwind
@@ -35,6 +35,6 @@ const icon = '.ph,.ph-bold,.ph-fill{display:inline-block;line-height:1}\n' +
   '.ph::before,.ph-bold::before,.ph-fill::before{content:"";display:block;width:1em;height:1em;background:currentColor;' +
   '-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}';
 
-fs.writeFileSync(path.join(dir, OUT), '<!-- Made by tools/build-artsy-styles.js in the slay-the-trip-app repo. Don\'t edit it by hand:\n' +
-  '     run  npm run styles:artsy  there after using a new class or icon. Icons: Phosphor, MIT License. -->\n<style>\n' + icon + '\n' + icons + '\n' + tailwind + '\n</style>\n');
+fs.writeFileSync(path.join(dir, OUT), '/* Made by tools/build-artsy-styles.js. Don\'t edit it by hand:\n' +
+  '   run  npm run styles:artsy  after using a new class or icon. Icons: Phosphor, MIT License. */\n' + icon + '\n' + icons + '\n' + tailwind + '\n');
 console.log(used.size + ' icons, ' + Math.round(fs.statSync(path.join(dir, OUT)).size / 1024) + ' KB');

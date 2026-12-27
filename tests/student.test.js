@@ -83,7 +83,7 @@ function makeServer(props) {
   await p.click('#nav-games');
   await p.waitForTimeout(400);
   await p.click('[data-do=launchGame][data-arg2=Trivia]');
-  ok('a game says it needs a signal', /need a signal/.test(await text(p, '#toast-container')) && !await p.locator('#game-overlay').isVisible());
+  ok('a game not on the phone yet says it needs a signal', /needs a signal the first time/.test(await text(p, '#toast-container')) && !await p.locator('#game-overlay').isVisible());
   await p.click('[data-do=openLeaderboardDrawer]');
   await p.waitForTimeout(400);
   await p.click('#chip-Trivia');
@@ -276,7 +276,8 @@ function makeServer(props) {
   await c.signal(false);
   p = await c.open(home + '?k=' + ONE);
   ok('a new version arrives by the next open, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#display-name') === 'Test Student One');
-  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'student-v2');
+  const copies = await p.evaluate(async function () { return (await caches.keys()).sort().join(); });
+  ok('old copies are cleaned up', copies === 'games-v2,student-v2', copies);
   await c.close();
 
   // ---- the old address

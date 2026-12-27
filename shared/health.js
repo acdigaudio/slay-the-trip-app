@@ -13,9 +13,9 @@ window.Health = (function () {
   let version = '';
   let problems = [];
 
-  /** Call first, with the name of the app's folder. */
-  function start(app) {
-    name = 'health-' + app;
+  /** Call first, with the name of the app's folder. The games share one, so each also says which it is. */
+  function start(app, game) {
+    name = 'health-' + (game || app);
     try { problems = JSON.parse(localStorage.getItem(name)) || []; } catch (e) { /* nothing saved, or storage is blocked */ }
     if (!Array.isArray(problems)) problems = [];
     window.addEventListener('error', function (e) {

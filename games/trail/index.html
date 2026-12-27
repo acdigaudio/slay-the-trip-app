@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en" data-game="HMS2DC">
+<head>
+  <meta charset="utf-8">
+  <title>The DC Trail</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- What this page may load and talk to. Never allow scripts from another website: this address also holds the chaperone app's saved health information. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="stylesheet" href="../play.css">
+  <link rel="stylesheet" href="game.css">
+</head>
+<body class="trail">
+  <div id="play">
+    <ul>
+      <li><span>🚌</span> Stock up, then get your bus from Hanover to DC and back.</li>
+      <li><span>🏛️</span> See at least 3 sites while you're there.</li>
+      <li><span>😄</span> Keep morale above zero, or the trip is over.</li>
+    </ul>
+  </div>
+
+  <div id="game-container">
+    <h1 id="game-title">The DC Trail</h1>
+    <div id="ticker-bar"></div>
+
+    <hr style="border-color: #33ff33;">
+
+    <!-- ============ STORE / PREP SCREEN ============ -->
+    <div id="screen-store">
+      <h2>Location: Hanover Middle School</h2>
+      <h3>Welcome to The Hawk's Nest!</h3>
+      <p>The buses to Washington DC leave soon. You need to stock up on supplies before Mr. Birolini does roll call. Spend your money wisely — it's a long way to DC and back.</p>
+
+      <p class="stat-line" id="ng-plus-line"></p>
+
+      <div class="flex-row">
+        <span>Budget: $<span id="budget-display">50.00</span></span>
+        <span>Morale: <span id="morale-display">100</span>%</span>
+      </div>
+      <div class="flex-row">
+        <span>Snacks: <span id="snacks-display">0</span> oz</span>
+        <span>Battery Charges: <span id="power-display">0</span></span>
+      </div>
+
+      <div class="warning" id="message-board"></div>
+
+      <div id="store-front">
+        <div id="store-items-home"></div>
+
+        <button id="embark-btn" data-do="boardBus">Board the Bus to DC</button>
+        <button class="center-btn" data-do="showLeaderboard">View Hall of Fame</button>
+      </div>
+    </div>
+
+    <!-- ============ LEG 1 & LEG 3: DRIVING ============ -->
+    <div id="screen-drive" class="hidden">
+      <div class="flex-row">
+        <span id="drive-distance-label">Distance to DC: <span id="distance-display">430</span> miles</span>
+        <span>Pace: <span id="pace-display">Steady</span></span>
+      </div>
+      <div class="flex-row">
+        <span>Morale: <span id="drive-morale-display">100</span>%</span>
+        <span>Snacks: <span id="drive-snacks-display">0</span> oz</span>
+      </div>
+      <div class="flex-row">
+        <span>Battery Charges: <span id="drive-power-display">0</span></span>
+        <span>Cash: $<span id="drive-budget-display">50.00</span></span>
+      </div>
+
+      <div id="pace-select" style="display: flex; gap: 8px; margin-bottom: 8px;">
+        <button id="pace-btn-cautious" style="flex: 1;" data-do="setPace" data-arg="cautious">Cautious</button>
+        <button id="pace-btn-steady" style="flex: 1;" data-do="setPace" data-arg="steady">Steady</button>
+        <button id="pace-btn-reckless" style="flex: 1;" data-do="setPace" data-arg="reckless">Reckless</button>
+      </div>
+      <p class="pace-hint">Reckless covers ground fast but drains morale hard. Cautious is slow and steady.</p>
+
+      <div id="bus-scene">
+        <div id="road"></div>
+        <div id="bus-flip-wrap">
+          <div id="exhaust-puff"></div>
+          <svg id="bus-graphic" viewBox="0 0 110 62" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="90" height="14" fill="#33ff33" stroke="#000000" stroke-width="3" rx="2"/>
+            <rect x="10" y="6" width="10" height="6" fill="#33ff33" stroke="#000000" stroke-width="2"/>
+            <rect x="90" y="6" width="10" height="6" fill="#33ff33" stroke="#000000" stroke-width="2"/>
+            <rect x="10" y="26" width="90" height="22" fill="#33ff33" stroke="#000000" stroke-width="3" rx="2"/>
+            <rect x="98" y="34" width="8" height="10" fill="#33ff33" stroke="#000000" stroke-width="2"/>
+            <rect x="19" y="17" width="12" height="9" fill="#0a2e0a"/>
+            <rect x="34" y="17" width="12" height="9" fill="#0a2e0a"/>
+            <rect x="49" y="17" width="12" height="9" fill="#0a2e0a"/>
+            <rect x="64" y="17" width="12" height="9" fill="#0a2e0a"/>
+            <rect x="79" y="17" width="12" height="9" fill="#0a2e0a"/>
+            <rect x="88" y="30" width="2" height="16" fill="#000000"/>
+            <rect x="92" y="33" width="4" height="2" fill="#000000"/>
+            <rect x="92" y="40" width="4" height="2" fill="#000000"/>
+            <rect x="6" y="38" width="4" height="6" fill="#ff3333"/>
+            <circle cx="28" cy="50" r="9" fill="#000000"/>
+            <circle cx="28" cy="50" r="4" fill="#33ff33"/>
+            <circle cx="82" cy="50" r="9" fill="#000000"/>
+            <circle cx="82" cy="50" r="4" fill="#33ff33"/>
+          </svg>
+        </div>
+      </div>
+
+      <div id="trail-log"></div>
+
+      <div style="display: flex; gap: 10px;">
+        <button style="flex: 1;" data-do="continueJourney">Keep Driving</button>
+        <button style="flex: 1;" id="eat-snack-btn" data-do="restStop">Eat Snack</button>
+      </div>
+    </div>
+
+    <!-- ============ LEG 2: DC TOURING ============ -->
+    <div id="screen-dc" class="hidden">
+      <h2>Location: Washington, DC</h2>
+      <div class="flex-row">
+        <span>Time Left Today: <span id="time-display">9.0</span> hrs</span>
+        <span>Morale: <span id="dc-morale-display">100</span>%</span>
+      </div>
+      <div class="flex-row">
+        <span>Budget: $<span id="dc-budget-display">0.00</span></span>
+        <span>Souvenirs: <span id="dc-souvenir-display">0</span></span>
+      </div>
+      <div class="flex-row">
+        <span>Energy: <span id="dc-energy-display">100</span>%</span>
+        <span>Snacks: <span id="dc-snacks-display">0</span> oz</span>
+      </div>
+
+      <button class="center-btn" data-do="toggleDcStore">Visit Supply Stand</button>
+
+      <div id="dc-store" class="hidden" style="border: 1px solid #33ff33; padding: 10px; margin-top: 10px;">
+        <h3>DC Supply Stand</h3>
+        <p style="font-size: 16px; text-align: center;">Tourist prices. Should've stocked up at the Hawk's Nest.</p>
+        <div class="warning" id="dc-message-board"></div>
+        <div id="store-items-dc"></div>
+      </div>
+
+      <div id="dc-log"></div>
+
+      <div id="site-list"></div>
+
+      <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+        <button style="flex: 1;" id="dc-rest-btn" data-do="restInDC">Rest on a Bench (uses 4oz snacks)</button>
+      </div>
+
+      <button id="board-home-btn" class="center-btn" data-do="boardBusHome" disabled>Board the Bus Home</button>
+    </div>
+
+    <!-- ============ ARRIVAL / SUCCESS SCREEN ============ -->
+    <div id="screen-arrival" class="hidden">
+      <h2>Welcome Back to Hanover!</h2>
+      <p id="arrival-summary" class="stat-line"></p>
+      <p class="stat-line">You've earned a bigger budget for your next trip.</p>
+      <button id="playagain-btn" class="center-btn" data-do="startNewGamePlus">Play Again (New Game+)</button>
+      <button class="center-btn" data-do="showLeaderboard">View Hall of Fame</button>
+    </div>
+
+    <!-- ============ GAME OVER SCREEN ============ -->
+    <div id="screen-gameover" class="hidden">
+      <h2 style="color:#ff3333;">Trip Interrupted</h2>
+      <p id="gameover-message" class="stat-line"></p>
+      <p id="gameover-tip" class="gameover-tip"></p>
+      <button id="tryagain-btn" class="center-btn" data-do="resetClean">Try Again</button>
+      <button class="center-btn" data-do="home">Done</button>
+    </div>
+
+    <!-- ============ LEADERBOARD (BBS MENU) ============ -->
+    <div id="screen-leaderboard" class="hidden">
+      <h2>DC Trail Hall of Fame</h2>
+      <div id="lb-menu" class="bbs-menu">
+        <button data-do="showLeaderboardCategory" data-arg="speedRunners" data-arg2="Speed Runners">[1] Speed Runners</button>
+        <button data-do="showLeaderboardCategory" data-arg="ironStomach" data-arg2="Iron Stomach">[2] Iron Stomach</button>
+        <button data-do="showLeaderboardCategory" data-arg="completionists" data-arg2="Completionists">[3] Completionists</button>
+        <button data-do="showLeaderboardCategory" data-arg="souvenirHoarders" data-arg2="Souvenir Hoarders">[4] Souvenir Hoarders</button>
+        <button data-do="showLeaderboardCategory" data-arg="mostRoundTrips" data-arg2="Most Round Trips">[5] Most Round Trips</button>
+        <button data-do="showLeaderboardCategory" data-arg="pennyPinchers" data-arg2="Penny Pinchers">[6] Penny Pinchers</button>
+      </div>
+      <div id="lb-table-wrap"></div>
+      <button class="center-btn" data-do="closeLeaderboard">Back</button>
+    </div>
+  </div>
+
+  <script src="../health.js"></script>
+  <script src="../games.js"></script>
+  <script src="../play.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

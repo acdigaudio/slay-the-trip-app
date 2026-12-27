@@ -151,6 +151,7 @@ function setWordlyDiff(diff) {
         if (localStudentData) {
             try { cachedItinerary = JSON.parse(safeStorageGet('hms_itinerary')); } catch(e) {}
             try { games = JSON.parse(safeStorageGet('hms_games')) || {}; } catch(e) {}
+            Games.start(games, injectedKey, showGamesNote);
             try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); Health.note('Open the saved data', e); }
             try {
                 const ticker = JSON.parse(safeStorageGet('hms_ticker'));
@@ -200,6 +201,7 @@ function setWordlyDiff(diff) {
             safeStorageSet('hms_ticker', JSON.stringify(payload.ticker));
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
+            Games.start(games, injectedKey, showGamesNote).then(() => Games.prepare());
             showOfflineBadge(false);
             const shownBefore = JSON.stringify([studentData && studentData.bus, cachedItinerary]);
             cachedItinerary = payload.itinerary;
@@ -842,19 +844,25 @@ const style = getBusStyle(busNum, "bg-indigo-50 border-indigo-200 text-indigo-80
 /* ==========================================
  * GAMES HUB ROUTING
  * ========================================== */
-function loadGames() {
-    // We can add initialization logic here later when the 4 games are ready
+function loadGames() { Games.hurry(); }
+
+// The games are saved on the phone by shared/games.js.
+function showGamesNote() {
+    Games.statusLine().then(text => { document.getElementById('games-note').textContent = text; });
 }
 
 function launchGame(title, name) {
     const baseUrl = games[name] || '';
-    if (baseUrl && navigator.onLine === false) { showToast("Games need a signal to open.", "error"); return; }
+    const saved = Games.address(name);
+    if (baseUrl && !saved && navigator.onLine === false) { showToast("This game isn't on your phone yet. It needs a signal the first time.", "error"); return; }
     const overlay = document.getElementById('game-overlay');
     const iframe = document.getElementById('game-frame');
     
     document.getElementById('game-overlay-title').innerText = title;
     
-    if (baseUrl && baseUrl !== '') {
+    if (saved) {
+        iframe.src = saved;
+    } else if (baseUrl) { // the game's page in Apps Script, until this phone has saved the game
         // Determine whether to use '?' or '&' based on the base URL
         const separator = baseUrl.includes('?') ? '&' : '?';
         
@@ -880,6 +888,7 @@ function closeGame() {
     setTimeout(() => {
         overlay.classList.add('hidden');
         document.getElementById('game-frame').src = "about:blank"; // Nuke the src to save memory
+        showGamesNote();
     }, 300);
 }
 

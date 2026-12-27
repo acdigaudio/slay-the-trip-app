@@ -1,0 +1,306 @@
+/*
+ * Saves the games on the phone, so they work with no signal. Used by the student and
+ * chaperone apps, which save the games at breakfast, and by each game.
+ *
+ * What's kept, for each game and each player:
+ *   - the last answer to "load" from the game's script: words, questions, their scores
+ *   - scores waiting to be sent. They go when there's signal, from a game or either app.
+ * A sent score stays on the phone until a newer "load" includes it, so a daily game
+ * can't be played twice in between.
+ *
+ * It's kept in IndexedDB, not localStorage: pictures of art would fill that up, and the
+ * apps need the room for trip data. The other half is Phone.js in the slay-the-trip repo.
+ */
+window.Games = (function () {
+  'use strict';
+  const FOLDERS = { Artsy: 'artsy', Artifact: 'artifact', Trivia: 'trivia', Wordly: 'wordly', HMS2DC: 'trail' };
+  const IN_GAME = /\/games\//.test(location.pathname); // or in one of the two apps
+  const HOME = new URL(IN_GAME ? '../' : '../games/', location.href);
+  const PHOTOS = 'photos-games'; // the same name as in games/sw.js
+  const FRESH = 3 * 3600000;     // an app gets a game's data again after this long, or the next day
+  const GIVE_UP = 14 * 86400000; // a score that couldn't be sent for this long
+  const STOCK = 30;              // get more artifacts when fewer than this are left to play
+  const wait = ms => new Promise(go => setTimeout(go, ms));
+
+  // ------------------------------------------------------------ the phone's storage
+  let opening = null;
+  let blocked = false; // no storage, such as private browsing: it lasts until the page closes
+  const memory = { kept: new Map(), queue: new Map(), last: 0 };
+
+  function openDb() {
+    opening = opening || new Promise((go, no) => {
+      const r = indexedDB.open('monumental-games', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kept'); r.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true }); };
+      r.onsuccess = () => go(r.result);
+      r.onerror = () => no(r.error);
+    });
+    return opening;
+  }
+
+  async function store(name, change, work) {
+    for (let again = true; ; again = false) {
+      try {
+        const db = await openDb();
+        return await new Promise((go, no) => {
+          const t = db.transaction(name, change ? 'readwrite' : 'readonly');
+          const r = work(t.objectStore(name));
+          t.oncomplete = () => go(r.result);
+          t.onerror = t.onabort = () => no(t.error || r.error);
+        });
+      } catch (err) {
+        opening = null; // iPhones can drop the connection while the app is in the background
+        if (!again) throw err;
+      }
+    }
+  }
+  const orMemory = async (disk, ram) => {
+    if (!blocked) {
+      try { return await disk(); } catch (err) { blocked = true; Health.note('Save the games on this phone', err); }
+    }
+    return ram();
+  };
+
+  const kept = name => orMemory(() => store('kept', false, s => s.get(name)), () => memory.kept.get(name));
+  const keep = (name, value) => orMemory(() => store('kept', true, s => s.put(value, name)), () => { memory.kept.set(name, value); });
+  const allItems = () => orMemory(() => store('queue', false, s => s.getAll()), () => Array.from(memory.queue.values()));
+  const putItem = item => orMemory(() => store('queue', true, s => s.put(item)), () => {
+    if (!item.id) item.id = ++memory.last;
+    memory.queue.set(item.id, item);
+  });
+  const dropItem = id => orMemory(() => store('queue', true, s => s.delete(id)), () => { memory.queue.delete(id); });
+  const loadName = (id, key) => 'load:' + id + ':' + key;
+
+  // ------------------------------------------------------------ talking to a game's script
+  // Fails with err.fromServer = true when the script itself said no.
+  // options.ahead: an app is saving the game for later, so nobody is playing yet.
+  async function post(id, key, fn, args, options = {}) {
+    const servers = await kept('servers') || {};
+    if (!servers[id]) throw new Error('No address for this game yet.');
+    const waiting = (await allItems()).filter(i => i.game === id && i.key === key && !i.sentAt).length;
+    const about = { saved: !!(await kept(loadName(id, key))) && await isSwReady(), waiting: waiting };
+    // An app's own problems go to that app's script, not a game's.
+    const report = options.ahead ? null : IN_GAME ? Health.report(about) : Object.assign({ ua: navigator.userAgent, problems: [] }, about);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      // Plain text, because Apps Script can't answer the check browsers make before sending JSON.
+      const r = await fetch(servers[id], {
+        method: 'POST', credentials: 'omit', cache: 'no-store', signal: ctl.signal,
+        body: JSON.stringify({ k: key, fn: fn, args: args || {}, ahead: !!options.ahead, health: report })
+      });
+      const res = await r.json();
+      if (!res || !res.ok) throw Object.assign(new Error(res && res.msg || 'The server had a problem.'), { fromServer: true });
+      if (report && IN_GAME) Health.sent(report);
+      const skew = res.now - Date.now();
+      await keep('skew', Math.abs(skew) > 60000 ? skew : 0);
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** What the game's script last said: { at, name, data }, or undefined if this phone never got it. */
+  const loaded = (id, key) => kept(loadName(id, key));
+
+  /** Gets the game's data again. */
+  async function refresh(id, key, options) {
+    const started = Date.now();
+    const res = await post(id, key, 'load', {}, options);
+    const got = { at: started, name: res.name, data: res.data };
+    await keep(loadName(id, key), got);
+    for (const i of await allItems()) {
+      if (i.game === id && i.key === key && i.sentAt && i.sentAt < started) await dropItem(i.id); // now part of the data
+    }
+    return got;
+  }
+
+  // ------------------------------------------------------------ scores on their way to the sheet
+  const listeners = [];
+  const changed = () => listeners.forEach(f => f());
+
+  /** Keeps something to send. at is when it happened. replace: only the newest one matters, such as a game's progress. */
+  async function add(id, key, fn, args, at, replace) {
+    if (replace) {
+      for (const i of await allItems()) if (i.game === id && i.key === key && i.fn === fn) await dropItem(i.id);
+    }
+    await putItem({ game: id, key: key, fn: fn, args: Object.assign({ at: at }, args), at: at });
+    changed();
+  }
+
+  /** What a player did that the game's data doesn't include yet, oldest first. Sent ones have sentAt, and no picture. */
+  const recent = async (id, key) => (await allItems()).filter(i => i.game === id && i.key === key);
+
+  let sending = false;
+  async function send() {
+    if (navigator.onLine === false) return;
+    // An app and the game inside it share the queue. Only one sends at a time.
+    if (navigator.locks) return navigator.locks.request('games-send', { ifAvailable: true }, lock => lock && sendAll());
+    if (sending) return;
+    sending = true;
+    try { await sendAll(); } finally { sending = false; }
+  }
+
+  async function sendAll() {
+    const resting = new Set(); // games whose script didn't answer. The others still go.
+    const tried = new Set();
+    for (;;) {
+      const item = (await allItems()).find(i => !i.sentAt && !tried.has(i.id) && !resting.has(i.game));
+      if (!item) return;
+      tried.add(item.id);
+      try {
+        await post(item.game, item.key, item.fn, item.args);
+      } catch (err) {
+        if (Date.now() - item.at > GIVE_UP) await dropItem(item.id);
+        else resting.add(item.game);
+        continue;
+      }
+      if ((await allItems()).some(i => i.id === item.id)) { // unless a newer one took its place
+        const args = Object.assign({}, item.args);
+        delete args.image;
+        delete args.data;
+        await putItem(Object.assign({}, item, { args: args, sentAt: Date.now() }));
+      }
+      changed();
+    }
+  }
+
+  const countWaiting = async () => (await allItems()).filter(i => !i.sentAt).length;
+  // Signal is back. Everyone on a bus gets it at the same moment, so spread out.
+  window.addEventListener('online', () => setTimeout(send, Math.random() * 8000));
+  // A phone with a weak signal still says it's online, so keep trying.
+  setInterval(async () => { if (!document.hidden && await countWaiting()) send(); }, 60000 + Math.random() * 15000);
+
+  // ------------------------------------------------------------ opening with no signal
+  async function isSwReady() {
+    try { const reg = await navigator.serviceWorker.getRegistration(HOME.href); return !!(reg && reg.active); } catch (e) { return false; }
+  }
+  function saveScreens() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    return navigator.serviceWorker.register(HOME.href + 'sw.js', { scope: HOME.href })
+      // Opening a game checks for a new version by itself. An app has to ask, so nobody finds out on the bus.
+      .then(reg => { if (!IN_GAME) reg.update().catch(() => {}); })
+      .catch(err => { if (navigator.onLine !== false) Health.note('Save the games for no signal', err); });
+  }
+
+  /** Artifact Investigator's artifacts: { fresh: [not played yet], used: [played] }. */
+  const stock = async key => await kept('stock:' + key) || { fresh: [], used: [] };
+  const saveStock = (key, s) => keep('stock:' + key, { fresh: s.fresh, used: s.used.slice(-40) });
+
+  let stocking = false;
+  async function stockUp(key, options) {
+    if (stocking || navigator.onLine === false) return;
+    stocking = true;
+    try {
+      if ((await stock(key)).fresh.length < STOCK) {
+        const res = await post('Artifact', key, 'artifacts', {}, options);
+        const s = await stock(key); // the player may have used some meanwhile
+        const have = new Set(s.fresh.concat(s.used).map(q => q.artifactId));
+        s.fresh = s.fresh.concat(res.data.filter(q => !have.has(q.artifactId))).slice(0, 60);
+        await saveStock(key, s);
+      }
+      await savePhotos(key);
+    } finally {
+      stocking = false;
+    }
+  }
+
+  // The games' service worker fetches the photos, a few at a time, because it may talk to the Smithsonian and the apps may not.
+  async function savePhotos(key) {
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(HOME.href);
+    if (!reg || !reg.active) return;
+    const ask = message => new Promise(go => {
+      const line = new MessageChannel();
+      line.port1.onmessage = e => go(e.data);
+      reg.active.postMessage(message, [line.port2]);
+      setTimeout(go, 60000);
+    });
+    const s = await stock(key);
+    const urls = s.fresh.concat(s.used).map(q => q.imageUrl);
+    await ask({ keep: urls });
+    for (let i = 0; i < urls.length; i += 4) {
+      if (navigator.onLine === false) return;
+      await ask({ save: urls.slice(i, i + 4) });
+    }
+  }
+  const hasPhoto = async url => { try { return !!(await (await caches.open(PHOTOS)).match(url)); } catch (e) { return false; } };
+
+  // ------------------------------------------------------------ used by the two apps
+  const app = { key: '', servers: {}, ready: new Set(), screens: false, hurry: null, rush: false, busy: false, checked: 0, screen: function () {} };
+
+  async function look() {
+    for (const id of Object.keys(FOLDERS)) if (app.servers[id] && await loaded(id, app.key)) app.ready.add(id);
+    app.screens = await isSwReady();
+    app.screen();
+  }
+
+  /** Call when the app opens, with what it has saved. onChange is called when there's something new for the Games screen to say. */
+  function start(servers, key, onChange) {
+    if (key !== app.key) { app.ready.clear(); app.checked = 0; }
+    app.key = key;
+    app.servers = servers || {};
+    app.screen = onChange;
+    return look();
+  }
+
+  /** Saves the games and sends what's waiting. Call each time the app gets its own data. It checks at most every 5 minutes. */
+  async function prepare() {
+    if (app.busy || Date.now() - app.checked < 300000 || !app.key || !Object.values(app.servers).some(Boolean)) return;
+    app.busy = true;
+    try {
+      await keep('servers', Object.assign(await kept('servers') || {}, app.servers));
+      await saveScreens();
+      const today = new Date().toDateString();
+      const stale = [];
+      for (const id of Object.keys(FOLDERS).filter(i => app.servers[i]).sort(() => Math.random() - 0.5)) {
+        const got = await loaded(id, app.key);
+        if (!got || Date.now() - got.at > FRESH || new Date(got.at).toDateString() !== today) stale.push(id);
+      }
+      // Google runs about 30 calls at once, and everyone opens the app at breakfast. Opening the Games screen skips the wait.
+      if (stale.length && !app.rush) await Promise.race([wait(4000 + Math.random() * 50000), new Promise(go => { app.hurry = go; })]);
+      for (const id of stale) {
+        if (navigator.onLine === false) break;
+        try { await refresh(id, app.key, { ahead: true }); } catch (e) { /* not moved here yet, or no signal. Next time. */ }
+        await look();
+      }
+      await send();
+      if (app.ready.has('Artifact')) await stockUp(app.key, { ahead: true }).catch(() => {});
+      app.checked = Date.now();
+    } finally {
+      app.busy = app.rush = false;
+      app.hurry = null;
+      await look();
+    }
+  }
+
+  /** The player is looking at the list of games. */
+  function hurry() {
+    if (app.busy) app.rush = true; // it may not have come to the wait yet
+    if (app.hurry) app.hurry();
+    else if (Object.keys(app.servers).some(id => app.servers[id] && !app.ready.has(id))) { app.checked = 0; prepare(); }
+    look();
+  }
+
+  /** Where to open a game, or '' if this phone can't open it here. */
+  function address(id) {
+    if (!app.ready.has(id) || (navigator.onLine === false && !app.screens)) return '';
+    return HOME.href + FOLDERS[id] + '/?k=' + encodeURIComponent(app.key);
+  }
+
+  /** One line for the Games screen. */
+  async function statusLine() {
+    const all = Object.keys(FOLDERS).filter(id => app.servers[id]);
+    if (!all.length) return '';
+    const waiting = await countWaiting();
+    const line = app.screens && all.every(id => app.ready.has(id)) ? 'Saved on this phone. Games work without signal.'
+      : app.busy && navigator.onLine !== false ? 'Saving the games to this phone…' : '';
+    return line + (waiting ? (line ? ' ' : '') + 'Your latest scores will send when there\'s signal.' : '');
+  }
+
+  return {
+    start: start, prepare: prepare, hurry: hurry, address: address, statusLine: statusLine,
+    // for the games
+    loaded: loaded, refresh: refresh, post: post, add: add, recent: recent, send: send, kept: kept, saveScreens: saveScreens,
+    stock: stock, saveStock: saveStock, stockUp: stockUp, hasPhoto: hasPhoto,
+    onChange: f => { listeners.push(f); }
+  };
+})();

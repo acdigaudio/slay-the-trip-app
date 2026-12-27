@@ -8,7 +8,8 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 |---|---|
 | chaperone | The chaperone app |
 | student | The student app |
-| shared | `ticker.js`: what the tickers on both Home screens say, and when. `health.js`: what each phone tells the dashboard. |
+| games | The five games, opened from either app |
+| shared | `ticker.js`: what the tickers on both Home screens say, and when. `health.js`: what each phone tells the dashboard. `games.js`: saves the games on the phone and sends the scores. |
 | tools, tests | For working on the apps. Not published. |
 
 ## How it works with no signal
@@ -17,8 +18,10 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 - Both apps share one web address, so each keeps its saved data under its own names.
 - The bottom of the Home screen says **Saved on this phone. Opens without signal.** once both are saved.
 - An iPhone keeps a Home Screen app's storage separate from Safari's. After adding the app to the Home Screen, open it from the icon once on wifi.
-- Games and the weather need signal.
+- The apps save the games on the phone too, a minute or so after opening on wifi. The Games screen says **Saved on this phone. Games work without signal.** Scores wait on the phone and send themselves when there's signal.
+- An app opens a game from here once that game's script has answered the phone. Until then it opens the game's old page in Apps Script.
+- The weather, other players' art in Artsy Idler, and a leaderboard's newest scores need signal.
 
 ## Working on it
 
-`npm install` once. `npm test` opens the app in a browser against the real server code (expects `slay-the-trip` in the folder next to this one) and a made-up spreadsheet, and cuts the signal. Run `npm run styles` after using a new Tailwind class. The app names, logo and icons come from `tools/build-brand.js`: change them there and run `npm run brand`.
+`npm install` once. `npm test` opens the app in a browser against the real server code (expects `slay-the-trip` in the folder next to this one) and a made-up spreadsheet, and cuts the signal. Run `npm run styles` after using a new Tailwind class, or `npm run styles:artsy` for a new class or icon in Artsy Idler. `games/play.js` and `games/play.css` are the start and result screens all five games share. Games share the apps' storage, so they must never load code from another website. The app names, logo and icons come from `tools/build-brand.js`: change them there and run `npm run brand`.

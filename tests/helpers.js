@@ -29,6 +29,7 @@ function makeServer(app, tabs, props, others) {
           const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
           const range = {
             getValues: get,
+            getValue: function () { return g()[r - 1][c - 1]; },
             setValue: function (v) { g()[r - 1][c - 1] = v; },
             getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
             setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
@@ -98,7 +99,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 
 const site = http.createServer(function (q, a) {
   let p = q.url.split('?')[0];
   if (p.endsWith('/')) p += 'index.html';
-  if (/\/(ticker|health)\.js$/.test(p)) p = '/shared/' + p.split('/').pop(); // the publish workflow copies them into each app
+  if (/\/(ticker|health|games)\.js$/.test(p)) p = '/shared/' + p.split('/').pop(); // the publish workflow copies them into each app
   const file = path.join(ROOT, path.normalize(p));
   if (!fs.existsSync(file)) { a.statusCode = 404; a.end(); return; }
   let body = fs.readFileSync(file);
@@ -114,12 +115,16 @@ const site = http.createServer(function (q, a) {
 async function phone(browser, server, ok) {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
   c.down = false; c.portal = false; c.wait = 0;
+  c.servers = {}; // more scripts, by address, such as the games'
+  c.photos = null; // answers for the museums' photos
   await c.route(function (u) { return u.hostname !== 'localhost'; }, async function (r) {
     const u = r.request().url();
     if (u === EXEC && c.wait) await new Promise(function (go) { setTimeout(go, c.wait); });
     if (c.down) return r.abort();
     if (u === EXEC && c.portal) return r.fulfill({ contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>Hotel wifi</h1>' });
     if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
+    if (c.servers[u] && r.request().method() === 'POST') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: c.servers[u].post(r.request().postData()) });
+    if (c.photos && /ids\.si\.edu/.test(u)) return r.fulfill({ contentType: 'image/svg+xml', body: c.photos(u) });
     if (/GAME/.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Game here</p>' });
     return r.abort();
   });

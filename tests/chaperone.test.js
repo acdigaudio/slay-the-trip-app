@@ -109,6 +109,21 @@ function makeServer() {
   ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
   const gameKey = new URL(await p.getAttribute('#game-frame', 'src')).searchParams.get('k');
   ok('the game gets the play key, not the chaperone\'s own', gameKey === s.ctx.playKey_(PAT) && gameKey !== PAT, gameKey);
+  const asked = [];
+  c.servers[new URL(await p.getAttribute('#game-frame', 'src')).href.split('?')[0]] = { post: function (b) {
+    asked.push(JSON.parse(b).k);
+    return JSON.stringify({ ok: true, now: Date.now(), name: 'Pat Example', data: { days: {}, mine: [], board: [] } });
+  } };
+  // Opening the Games screen asks again. The app may still be busy with the try that failed.
+  await p.waitForFunction(function () {
+    if (/Games work without signal/.test(document.getElementById('games-note').textContent)) return true;
+    document.querySelector('[data-act=games-close]').click();
+    document.querySelector('[data-act=games-open]').click();
+  }, null, { timeout: 15000, polling: 1000 });
+  await p.click('[data-act=game]');
+  await p.waitForTimeout(500);
+  const hosted = new URL(await p.evaluate(function () { return document.getElementById('game-frame').src; }));
+  ok('once its script answers, the game opens from this site, still with the play key', /\/games\/trivia\/$/.test(hosted.pathname) && hosted.searchParams.get('k') === gameKey && asked.length > 0 && asked.every(function (k) { return k === gameKey; }), hosted.href);
   await p.close();
 
   // ---- hotel wifi sign-in page, wrong links, removed people
@@ -232,7 +247,8 @@ function makeServer() {
   await c.signal(false);
   p = await c.open(home + '?k=' + PAT);
   ok('a new version arrives by the next open, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#me-name') === 'Pat Example');
-  ok('old copies are cleaned up', await p.evaluate(async function () { return (await caches.keys()).sort().join(); }) === 'chaperone-v2');
+  const copies = await p.evaluate(async function () { return (await caches.keys()).sort().join(); });
+  ok('old copies are cleaned up', copies === 'chaperone-v2,games-v2', copies);
   await p.close();
   await c.close();
 

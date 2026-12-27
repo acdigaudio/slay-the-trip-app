@@ -1,0 +1,330 @@
+/*
+ * Saves the games from the student app, cuts the signal, plays all five, and checks that
+ * every score reaches the (made-up) sheets once when the signal is back. Runs the real
+ * scripts from slay-the-trip, next to this repo, or SERVER_REPO.
+ */
+process.env.TZ = 'America/New_York';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { chromium } = require('playwright');
+const helpers = require('./helpers');
+const { site } = helpers;
+
+const ONE = '1'.repeat(32);
+const TWO = '2'.repeat(32);
+const TUESDAY = new Date('2027-06-08T09:00:00-04:00').getTime();
+const DAY = 86400000;
+let bad = 0;
+const ok = function (name, pass, extra) {
+  console.log((pass ? 'ok   ' : 'FAIL ') + name + (pass || extra === undefined ? '' : ' ' + JSON.stringify(extra)));
+  if (!pass) bad++;
+};
+const url = function (g) { return 'https://script.google.com/macros/s/' + g + '/exec'; };
+
+// ---------------------------------------------------------------- the five scripts
+let clock = TUESDAY - Date.now(); // the scripts say it's the trip's Tuesday, and the phones follow them
+const roster = { Students: [['Student Name', 'Email', 'Key'], ['Ava One', 'one@example.org', ONE], ['Ben <i>Two</i>', 'two@example.org', TWO]] };
+
+function makeGame(folder, tabs, props) {
+  const s = helpers.makeServer(folder, tabs, Object.assign({ PLAYER_SHEET_ID: 'ROSTER', MAIN_DB_ID: 'OWN', SHEET_ID: 'OWN', SPREADSHEET_ID: 'OWN' }, props), { ROSTER: roster, OWN: tabs });
+  s.ctx.clock = function () { return clock; };
+  vm.runInContext('{ const Real = Date; Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + clock()); } static now() { return Real.now() + clock(); } }; }', s.ctx);
+  s.ask = function (key, fn, args) { return JSON.parse(s.post(JSON.stringify({ k: key, fn: fn, args: args }))); };
+  s.scores = function () { return (tabs.Scores || []).slice(1); };
+  return s;
+}
+const questions = [['Day', 'Question', 'Answer', 'False 1', 'False 2', 'False 3', 'More Info']];
+['Monday', 'Tuesday', 'Wednesday', 'Thursday'].forEach(function (d) {
+  [1, 2, 3].forEach(function (n) { questions.push([d, d + ' question ' + n + '?', 'Right & true ' + n, 'Wrong A', 'Wrong B', 'Wrong C', n === 1 ? 'Because <b>reasons</b>.' : '']); });
+});
+const S = {
+  Artsy: makeGame('ArtsyIdler', {}),
+  Artifact: makeGame('ArtifactInvestigator', {}),
+  Trivia: makeGame('DCTrivia', { 'Trivia Questions': questions, Scores: [['Time', 'Name', 'Email', 'Score', 'Day', 'Answers'], [new Date(TUESDAY - DAY), 'Ben <i>Two</i>', 'two@example.org', 3, 'Monday', '']] }),
+  Wordly: makeGame('Wordly', { Scores: [['Time', 'Name', 'Email', 'Score', 'Day', 'Difficulty'], [new Date(TUESDAY - DAY), 'Ava One', 'one@example.org', 4, 'Monday', 'easy']] }),
+  HMS2DC: makeGame('HMS2DC', {})
+};
+let siAsks = 0;
+S.Artifact.ctx.UrlFetchApp = { fetchAll: function (asks) {
+  siAsks += asks.length;
+  return asks.map(function (a) {
+    const museum = /unit_code%3A(\w+)/.exec(a.url)[1], start = Number(/start=(\d+)/.exec(a.url)[1]), count = Number(/rows=(\d+)/.exec(a.url)[1]);
+    const rows = Array.from({ length: count }, function (x, i) {
+      const n = museum + '-' + (start + i);
+      return { id: n, title: i === 5 ? 'A nude study' : 'Treasure ' + n, content: { descriptiveNonRepeating: { record_link: 'https://n2t.net/' + n, online_media: { media: [{ content: 'http://ids.si.edu/ids/deliveryService?id=' + n }] } }, freetext: { date: [{ content: '1901' }] } } };
+    });
+    return { getResponseCode: function () { return 200; }, getContentText: function () { return JSON.stringify({ response: { rowCount: 5000, rows: rows } }); } };
+  });
+} };
+const files = {};
+Object.assign(S.Artsy.ctx, {
+  MimeType: { PNG: 'image/png' },
+  DriveApp: {
+    getFolderById: function () { return { createFile: function (b) { const id = 'file' + Object.keys(files).length; files[id] = b; return { getId: function () { return id; } }; } }; },
+    getFileById: function (id) { return { setTrashed: function () { delete files[id]; } }; }
+  }
+});
+Object.assign(S.Artsy.ctx.Utilities, { base64Decode: function (t) { return Array.from(Buffer.from(t, 'base64')); }, newBlob: function (b, t, n) { return { name: n }; } });
+
+function makeStudent() {
+  const props = {};
+  Object.keys(S).forEach(function (g) { props[g] = url(g); });
+  return helpers.makeServer('Student', {
+    Students: [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Chaperone', 'Roommates'], ['Ava One', 'one@example.org', ONE, '101', '1', 'Pat', '']],
+    'Master Titles': [['Title Name', 'Type', 'Unlock Category', 'Threshold']], Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address']],
+    Settings: [['trip_active', 'TRUE']], Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title', 'Days']], Log_Titles: [['When', 'Name', 'Adj', 'Root']]
+  }, props);
+}
+
+(async function () {
+  await new Promise(function (r) { site.listen(0, r); });
+  const base = 'http://localhost:' + site.address().port + '/';
+  const browser = await chromium.launch();
+  const shot = async function (p, name) { if (process.env.SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: process.env.SHOTS + '/' + name + '.png' }); } };
+  const until = async function (what, ms) { for (let t = 0; t < (ms || 15000); t += 200) { if (await what()) return true; await new Promise(function (r) { setTimeout(r, 200); }); } return false; };
+  const newPhone = async function () {
+    const c = await helpers.phone(browser, makeStudent(), ok);
+    Object.keys(S).forEach(function (g) { c.servers[url(g)] = S[g]; });
+    c.photos = function (u) { return '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#a16207"/><text x="20" y="150" fill="#fff">' + /id=([\w-]+)/.exec(u)[1] + '</text></svg>'; };
+    return c;
+  };
+
+  // ---------------------------------------------------------------- the files a phone saves
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'games', 'sw.js'), 'utf8');
+  const listed = Array.from(sw.slice(0, sw.indexOf('const PREFIX')).matchAll(/'([^']+)'/g), function (m) { return m[1]; }).filter(function (f) { return f !== 'dev'; });
+  const real = [];
+  (function walk(dir, at) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (f.isDirectory()) walk(path.join(dir, f.name), at + f.name + '/'); else real.push(at + f.name); }); })(path.join(__dirname, '..', 'games'), '');
+  const need = real.filter(function (f) { return !/^sw\.js$|LICENSE$/.test(f); }).map(function (f) { return f.replace(/index\.html$/, ''); }).concat('games.js', 'health.js').sort();
+  ok('sw.js lists every file in the games folder', JSON.stringify(listed.slice().sort()) === JSON.stringify(need), need.filter(function (f) { return !listed.includes(f); }));
+  const wordsHere = vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'games', 'artsy', 'data.js'), 'utf8') + ';JSON.stringify(TITLE_WORDS)');
+  ok('Artsy Idler has the same title words here and in its script', wordsHere === S.Artsy.run('JSON.stringify(TITLE_WORDS)'));
+
+  // ---------------------------------------------------------------- breakfast
+  const c = await newPhone();
+  let p = await c.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  const note = function () { return p.locator('#games-note').innerText(); };
+  ok('the Games screen says when the games are saved', await until(async function () { return /work without signal/.test(await note()); }), await note());
+  await shot(p, 'student-games');
+  const photos = function () { return p.evaluate(async function () { return (await (await caches.open('photos-games')).keys()).length; }); };
+  ok('the artifacts\' photos are saved', await until(async function () { return await photos() >= 40; }, 20000), await photos());
+  ok('with few calls to the Smithsonian', siAsks <= 27, siAsks);
+  ok('saving ahead doesn\'t count as playing', !S.Wordly.run('Object.keys(JSON.parse(CacheService.getScriptCache().get("h_box0") || "{\\"seen\\":{}}").seen).length'));
+  await p.close();
+
+  // ---------------------------------------------------------------- no signal: each game, from the app
+  await c.signal(false);
+  p = await c.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  await p.waitForTimeout(500);
+  let f;
+  const inGame = function (js, arg) { return p.frames().find(function (x) { return /\/games\//.test(x.url()); }).evaluate(js, arg); };
+  const openGame = async function (g) {
+    f = p.frameLocator('#game-frame');
+    await p.click('[data-do=launchGame][data-arg2=' + g + ']');
+    await f.locator('.play-start .play-button').first().waitFor({ timeout: 8000 });
+    await p.waitForTimeout(400);
+    await shot(p, 'start-' + g);
+  };
+  const closeGame = async function () { await p.click('[data-do=closeGame]'); await p.waitForTimeout(500); };
+  const card = function () { return f.locator('#play').innerText(); };
+
+  await openGame('Wordly');
+  ok('Wordly opens with no signal, and knows the player and the day', /Hi, Ava!/.test(await card()) && /Monday, Easy\s*Got it in 4/.test(await card()) && /4 letters/.test(await card()), await card());
+  await f.locator('.play-button', { hasText: 'Easy' }).click();
+  const type = async function (word) { for (const l of word) await f.locator('[data-key=' + l + ']').click(); await f.locator('[data-key=ENTER]').click(); await p.waitForTimeout(word.length * 200 + 400); };
+  await type('MEET');
+  const states = await inGame(function () { return Array.from(document.querySelectorAll('.tile')).slice(0, 4).map(function (t) { return t.dataset.state; }).join(); });
+  ok('letters are marked right, wrong spot and not there', states === 'present,correct,absent,present', states);
+  await shot(p, 'play-Wordly');
+  await type('TERM');
+  await f.locator('.play-result').waitFor();
+  ok('the score is kept on the phone', /You got it/.test(await card()) && await until(async function () { return /saved on this phone/.test(await card()); }, 3000), await card());
+  await shot(p, 'result-Wordly');
+  await closeGame();
+  await openGame('Wordly');
+  ok('the same word can\'t be played twice', await f.locator('.play-button', { hasText: 'Easy' }).isDisabled() && /Tuesday, Easy\s*Got it in 2/.test(await card()), await card());
+  await closeGame();
+
+  await openGame('Trivia');
+  await f.locator('.play-button', { hasText: 'Start' }).click();
+  for (const pick of ['Right & true 1', 'Wrong A', 'Right & true 3']) {
+    await f.locator('.choice', { hasText: pick }).click();
+    await f.locator('.sheet.open').waitFor();
+    await p.waitForTimeout(350);
+    if (pick === 'Right & true 1') { ok('more info is text, not code', /Because <b>reasons<\/b>\./.test(await f.locator('#more').innerText())); await shot(p, 'play-Trivia'); }
+    await f.locator('#next').click();
+  }
+  await f.locator('.play-result').waitFor();
+  ok('Trivia adds up the score on the phone', /2 of 3/.test(await card()), await card());
+  await f.locator('.play-button', { hasText: 'Leaderboard' }).click();
+  ok('the last leaderboard still shows, with names as text', /Ben <i>Two<\/i>\s*3 pts/.test(await card()), await card());
+  await f.locator('.play-button', { hasText: 'Back' }).click();
+  ok('one try a day', await until(async function () { return /all set for today/.test(await card()); }, 3000) && !/Start today/.test(await card()), await card());
+  await closeGame();
+
+  await openGame('Artifact');
+  await f.locator('.play-button', { hasText: 'Start' }).click();
+  let right = 0;
+  for (let wrong = 0; wrong < 3;) {
+    await f.locator('#play').waitFor({ state: 'hidden' });
+    await p.waitForTimeout(250);
+    const q = await inGame(function () { return { answer: question.correctMuseum, options: question.options, seen: document.querySelector('#photo img').naturalWidth }; });
+    if (!right && !wrong) ok('an artifact\'s photo shows with no signal', q.seen > 0);
+    const guess = right < 2 ? q.answer : q.options.find(function (o) { return o !== q.answer; });
+    if (guess === q.answer) right++; else wrong++;
+    await f.getByRole('button', { name: guess, exact: true }).click();
+    await f.locator('.sheet.open').waitFor();
+    await p.waitForTimeout(350);
+    if (right === 1 && !wrong) {
+      await shot(p, 'play-Artifact');
+      await f.locator('[data-do=openInfo]').click();
+      ok('Learn more opens', /Treasure/.test(await f.locator('#info-title').innerText()));
+      await f.locator('#info-close').click();
+    }
+    await f.locator('#next').click();
+  }
+  await f.locator('.play-result').waitFor();
+  ok('a new best score', /new best score/.test(await card()) && /40%/.test(await card()), await card());
+  await closeGame();
+
+  await openGame('HMS2DC');
+  await f.locator('.play-button', { hasText: 'Start' }).click();
+  await f.locator('#store-items-home button').nth(1).click();
+  await f.locator('#embark-btn').click();
+  await f.locator('[data-do=continueJourney]').click();
+  await shot(p, 'play-HMS2DC');
+  ok('the drive starts', /lurches forward/.test(await f.locator('#trail-log').innerText()));
+  await closeGame();
+  await openGame('HMS2DC');
+  ok('a trip in progress is still there after closing the game', /Keep going/.test(await card()));
+  await f.locator('.play-button', { hasText: 'Keep going' }).click();
+  await inGame(function () { gameState.morale = 900; gameState.distanceLeg = 479; });
+  await f.locator('[data-do=continueJourney]').click();
+  await inGame(function () { while (gameState.sitesVisited.length < 3) { gameState.budget = 60; visitSite(gameState.offeredSites.find(function (x) { return !gameState.sitesVisited.includes(x.id); }).id, 'quick'); } });
+  await f.locator('#board-home-btn').click();
+  await inGame(function () { gameState.distanceLeg = 479; });
+  await f.locator('[data-do=continueJourney]').click();
+  ok('the bus gets home', await f.locator('#screen-arrival').isVisible());
+  await f.locator('#playagain-btn').click();
+  ok('and the next trip has its bonus', /Round Trip #2/.test(await f.locator('#ng-plus-line').innerText()));
+  await closeGame();
+
+  await openGame('Artsy');
+  await f.locator('.play-button').first().click();
+  await f.locator('#startStage').click();
+  await f.locator('#flowerContainer').click();
+  await p.waitForTimeout(300);
+  ok('Artsy Idler plays, with its own fonts', await f.locator('#scoreDisplay').innerText() !== '0' && await inGame(async function () { await document.fonts.ready; return document.fonts.check('900 20px "Playfair Display"') && document.fonts.check('700 20px Outfit'); }));
+  await shot(p, 'play-Artsy');
+  const sell = async function (stage) {
+    await inGame(function (stage) { state.prestigeCount = stage; state.points = state.stageEarned = (stage < 4 ? getPrestigeMax() : 1e6) + 1; updateUI(); openShow(); }, stage);
+    await f.locator('#btnStartBidding').click();
+    await inGame(function () { endAuction(); });
+    await f.locator('#btnFinishAuction').click();
+  };
+  await sell(0);
+  await f.locator('#stageIntro').waitFor({ timeout: 9000 });
+  await f.locator('[data-do=choosePerk]').first().click();
+  await f.locator('#startStage').click();
+  ok('a show ends the stage and the next one starts', await inGame(function () { return state.prestigeCount; }) === 1);
+  await inGame(function () { state.unlockedGallery = ['Dot', 'Line', 'Shape', 'Space', 'Color']; renderDrawingTools(); });
+  await f.locator('#openTools').click();
+  await f.locator('[data-tool-tab=Brush]').click();
+  await f.locator('.tool-chip', { hasText: 'Line' }).first().click();
+  ok('the tool buttons work', await inGame(function () { return drawSettings.tool; }) === 'Line');
+  await f.locator('#closeTools').click();
+  await f.locator('#openAuctionGallery').click();
+  ok('the Gallery says it needs a signal', await until(async function () { return /needs a signal/.test(await f.locator('#auctionGalleryList').innerText()); }, 3000));
+  await f.locator('#closeAuctionGallery').click();
+  await sell(4);
+  await p.waitForTimeout(5200);
+  for (let i = 0; i < 4; i++) { // four more, without waiting for the sold screen each time
+    await inGame(function () { openShow(); document.getElementById('btnStartBidding').click(); endAuction(); return submitAuctionSale(null); });
+    await p.waitForTimeout(1200);
+  }
+  await p.waitForTimeout(4500);
+  await sell(4);
+  ok('a sixth auction piece asks which one to replace', await until(async function () { return await f.locator('#overwriteSelectList button').count() === 5; }, 3000));
+  await f.locator('#overwriteSelectList button').first().click();
+  await p.waitForTimeout(5200);
+  await closeGame();
+
+  ok('nothing reached the sheets yet', S.Wordly.scores().length === 1 && S.Trivia.scores().length === 1 && !S.Artifact.scores().length && !S.HMS2DC.scores().length && !S.Artsy.scores().length);
+  ok('the Games screen says scores are waiting', await until(async function () { return /will send when/.test(await note()); }, 3000), await note());
+  await shot(p, 'student-waiting');
+  await p.close();
+
+  // ---------------------------------------------------------------- signal again: just opening the app sends them
+  clock += DAY; // the next morning
+  await c.signal(true);
+  p = await c.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  ok('the scores send themselves from the app', await until(async function () { return !/will send/.test(await note()) && S.Artsy.scores().length >= 6; }, 20000), await note());
+  const dayOf = function (t) { return S.Wordly.ctx.dateKey_(t); };
+  const w = S.Wordly.scores();
+  ok('Wordly: once, on the day it was played', w.length === 2 && w[1][3] === 2 && w[1][4] === 'Tuesday' && dayOf(w[1][0]) === '2027-06-08', w);
+  const t = S.Trivia.scores();
+  ok('Trivia: graded by the script', t.length === 2 && t[1][3] === 2 && t[1][4] === 'Tuesday' && dayOf(t[1][0]) === '2027-06-08', t);
+  const a = S.Artifact.scores();
+  ok('Artifact Investigator: the best score', a.length === 1 && a[0][3] === 2 && a[0][4] === 40, a);
+  const h = S.HMS2DC.scores();
+  ok('The DC Trail: the finished trip', h.length === 1 && h[0][3] === true && h[0][6] === 3 && h[0][8] === 1, h);
+  const art = S.Artsy.scores();
+  ok('Artsy Idler: one show piece and five auction pieces', art.length === 6 && art.filter(function (r) { return / \(K-8\)$/.test(r[4]); }).length === 1 && Object.keys(files).length === 6, art);
+  ok('and the player\'s progress', JSON.parse(S.Artsy.tabs.Progress[1][3]).state.prestigeCount === 4);
+
+  // a phone that didn't hear the answer sends everything again
+  const before = JSON.stringify(Object.keys(S).map(function (g) { return S[g].scores().length; }));
+  Object.keys(S).forEach(function (g) { S[g].posts.filter(function (b) { return !/"fn":"(load|artifacts|gallery)"/.test(b); }).forEach(function (b) { S[g].ctx.doPost({ postData: { contents: b } }); }); });
+  ok('a score sent twice counts once', JSON.stringify(Object.keys(S).map(function (g) { return S[g].scores().length; })) === before);
+
+  await openGame('Wordly');
+  ok('the next day has new words', await until(async function () { return !await f.locator('.play-button', { hasText: 'Easy' }).isDisabled(); }, 5000) && /Tuesday, Easy\s*Got it in 2/.test(await card()), await card());
+  await closeGame();
+  await openGame('Artsy');
+  await f.locator('.play-button').first().click();
+  await f.locator('#openAuctionGallery').click();
+  ok('the Gallery loads', await until(async function () { return await f.locator('#auctionGalleryList .like-btn').count() === 6; }, 5000));
+  await f.locator('#auctionGalleryList .like-btn').first().click();
+  ok('a like is saved', await until(function () { return S.Artsy.scores()[0][7] === 1; }, 5000));
+  await closeGame();
+  await p.close();
+  await c.close();
+
+  // ---------------------------------------------------------------- another phone
+  const d = await newPhone();
+  p = await d.open(base + 'games/artsy/?k=' + ONE);
+  ok('another phone has no address for the game until the app gives it one', /Trouble loading/.test(await p.locator('#play').innerText()));
+  await p.close();
+  p = await d.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  await until(async function () { return /work without signal/.test(await note()); });
+  await openGame('Artsy');
+  ok('Artsy Idler carries on from the save on the sheet', await inGame(function () { return state.prestigeCount; }) === 4);
+  await closeGame();
+  const wentBack = S.Trivia.post;
+  S.Trivia.post = function () { return '<h1>Google is busy</h1>'; };
+  await openGame('Trivia');
+  await f.locator('.play-button', { hasText: 'Start' }).click();
+  for (let i = 1; i < 4; i++) { await f.locator('.choice', { hasText: 'Right' }).click(); await f.locator('.sheet.open').waitFor(); await p.waitForTimeout(350); await f.locator('#next').click(); }
+  await f.locator('.play-result').waitFor();
+  ok('a game keeps going when its script is down', /3 of 3/.test(await card()));
+  S.Trivia.post = wentBack;
+  await d.close();
+
+  // ---------------------------------------------------------------- the scripts
+  ok('a stranger gets nothing', S.Wordly.ask('9'.repeat(32), 'load').ok === false && !S.Wordly.ask('', 'load').data);
+  ok('junk gets an error', JSON.parse(S.Wordly.post('{')).ok === false && S.Wordly.ask(ONE, 'toString').ok === false);
+  ok('a made-up score is refused for good', !!S.Wordly.ask(ONE, 'save', { difficulty: 'easy', guesses: 0, at: 1 }).data.refused && !!S.Artsy.ask(ONE, 'show', { stage: 0, title: 'The Rude Word of Me', score: 1, image: '' }).data.refused);
+  ok('nudity never makes the set', !/nude/.test(JSON.stringify(S.Artifact.ask(ONE, 'artifacts').data)) && S.Artifact.ask(ONE, 'artifacts').data.every(function (q) { return /^https:.*&max=900$/.test(q.imageUrl) && q.options.includes(q.correctMuseum); }));
+  const old = JSON.stringify({ state: { prestigeCount: 1 } });
+  S.Artsy.ask(ONE, 'progress', { data: old, at: TUESDAY - DAY });
+  ok('an old save never replaces a newer one', JSON.parse(S.Artsy.tabs.Progress[1][3]).state.prestigeCount === 4);
+
+  await browser.close();
+  site.close();
+  console.log(bad ? bad + ' FAILED' : 'All passed');
+  process.exit(bad ? 1 : 0);
+})().catch(function (e) { console.error(e); process.exit(1); });

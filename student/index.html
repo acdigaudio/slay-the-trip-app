@@ -5,7 +5,7 @@
     <title>Monumental Student</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <!-- What this page may load and talk to. Add a site here before using it. Scripts inside the HTML (onclick="...") don't run: use data-do. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <meta name="robots" content="noindex">
     <meta name="format-detection" content="telephone=no">
@@ -147,6 +147,7 @@
     </div>
                 <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/60 text-center mb-6">
                     <p class="text-slate-500 font-semibold mb-6">Select a game to play. Earn a place on the leaderboards and unlock titles!</p>
+                    <p id="games-note" role="status" class="text-xs font-semibold text-slate-500 -mt-4 mb-6 empty:hidden"></p>
                     
                     <div class="flex flex-col gap-4 text-left">
 <button data-do="launchGame" data-arg="Artsy Idler" data-arg2="Artsy" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
@@ -320,6 +321,7 @@
     <script src="config.js"></script>
     <script src="ticker.js"></script>
     <script src="health.js"></script>
+    <script src="games.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
