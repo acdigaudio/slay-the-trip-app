@@ -58,7 +58,7 @@
     medTab: 'due', medDate: '', medSlot: '', medPickAt: 0, itinDate: '', itinScope: 'mybus',
     give: null, titleFor: null, weather: '', weatherTried: false
   };
-  const Sync = { timer: 0, soon: 0, busy: false, again: null, fails: 0, why: '', lastTry: 0, lastData: 0, loginSent: false, hiddenAt: 0, medFull: false, inflight: dict() };
+  const Sync = { timer: 0, soon: 0, busy: false, again: null, fails: 0, why: '', lastTry: 0, lastData: 0, hiddenAt: 0, medFull: false, inflight: dict() };
 
   // ------------------------------------------------------------ small helpers
   function $(id) { return document.getElementById(id); }
@@ -174,7 +174,7 @@
   // ------------------------------------------------------------ saved on this phone
   const store = {
     get: function (k) { try { const v = localStorage.getItem(PREFIX + k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    set: function (k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); return true; } catch (e) { Health.note('Save on this phone', e); return false; } },
     del: function (k) { try { localStorage.removeItem(PREFIX + k); } catch (e) { /* storage blocked */ } },
     wipe: function () {
       try {
@@ -221,12 +221,17 @@
   /**
    * The only place that talks to the server. The body goes as plain text
    * because Apps Script can't answer the check browsers make before sending JSON.
+   * health is what the phone tells the dashboard about itself. See shared/health.js.
    */
   function callServer(cred, req) {
+    const health = Health.report({ saved: Offline.ready && S.saved, waiting: S.outbox.length });
+    req = Object.assign({ health: health }, req);
     const ctl = new AbortController();
     const timer = setTimeout(function () { ctl.abort(); }, TIMING.timeout);
     return fetch(SERVER, { method: 'POST', body: JSON.stringify({ cred: cred, req: req }), credentials: 'omit', cache: 'no-store', signal: ctl.signal })
       .then(function (r) { return r.json(); })
+      .then(function (res) { if (res && res.ok) Health.sent(req.health); return res; })
+      .catch(function (err) { Health.noteCall('Reach the server', err); throw err; })
       .finally(function () { clearTimeout(timer); });
   }
 
@@ -271,8 +276,7 @@
       liveV: S.liveV || '',
       medCursor: med.length && !Sync.medFull ? { n: med.length, lastId: med[med.length - 1].id } : null,
       titleV: S.live.titleV || '',
-      outbox: batch,
-      login: !Sync.loginSent
+      outbox: batch
     };
 
     return callServer(S.cred, req).then(function (res) {
@@ -285,7 +289,6 @@
       if (batch.length && !progress) { Sync.fails++; Sync.why = 'stuck'; }
       else { Sync.fails = 0; Sync.why = ''; }
       if (wantData) Sync.lastData = Date.now();
-      Sync.loginSent = true;
       if (opts.force) toast('Up to date', 'ok');
       flushOrphan();
     }).catch(function (err) {
@@ -339,7 +342,7 @@
         S.dataV = res.dataV;
         dataChanged = true;
         saveData();
-      } catch (e) { if (window.console) console.warn(e); }
+      } catch (e) { if (window.console) console.warn(e); Health.note('Read the trip data', e); }
     } else if (res.dataV && S.dataV && res.dataV !== S.dataV && !wantData) {
       Sync.lastData = 0; // someone refreshed the roster: ask for it next time
     }
@@ -383,7 +386,7 @@
   function flushOrphan() {
     const o = store.get('orphan');
     if (!o || !o.cred || !Array.isArray(o.list) || !o.list.length) return;
-    callServer(o.cred, { dataV: 'skip', liveV: S.liveV, outbox: o.list.slice(0, TIMING.batch) }).then(function (res) {
+    callServer(o.cred, { health: null, dataV: 'skip', liveV: S.liveV, outbox: o.list.slice(0, TIMING.batch) }).then(function (res) {
       if (!res || res.ok !== true) { if (res && res.code === 'AUTH') store.del('orphan'); return; }
       const done = dict();
       (res.accepted || []).forEach(function (id) { done[id] = 1; });
@@ -647,7 +650,7 @@
   };
   function render(v) {
     if (!S.bundle || !S.ix) return;
-    try { RENDER[v](); } catch (e) { if (window.console) console.error(e); }
+    try { RENDER[v](); } catch (e) { if (window.console) console.error(e); Health.note('Show ' + v, e); }
   }
   function showView(v) {
     if (!RENDER[v]) v = 'home';
@@ -1926,9 +1929,9 @@
       .catch(function (err) {
         if (hadOne) return; // already saved, just no signal to check for a new version
         if (window.console) console.warn('Offline copy failed: ' + err);
-        if (navigator.onLine !== false) { Offline.failed = true; renderOffline(); }
+        if (navigator.onLine !== false) { Offline.failed = true; Health.note('Save the app for no signal', err); renderOffline(); }
       });
-    navigator.serviceWorker.ready.then(function () { Offline.ready = true; Offline.failed = false; renderOffline(); });
+    navigator.serviceWorker.ready.then(function () { Offline.ready = true; Offline.failed = false; Health.checkVersion('chaperone'); renderOffline(); });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* the phone decides */ });
   }
   function checkForUpdate() {
@@ -1945,6 +1948,7 @@
   function goodKey(k) { return /^[A-Za-z0-9]{20,64}$/.test(k) ? k : ''; }
 
   function start() {
+    Health.start('chaperone');
     hydrateIcons(document);
     bindEvents();
     setUpOffline();
@@ -1973,12 +1977,11 @@
   /** Checks a new link with the server before anything already saved on this phone is touched. */
   function openNewLink() {
     $('splash-msg').textContent = 'Loading the trip…';
-    callServer({ k: newKey }, { checkData: true, dataV: '', liveV: '', login: true }).then(function (res) {
+    callServer({ k: newKey }, { checkData: true, dataV: '', liveV: '' }).then(function (res) {
       if (res && res.code === 'AUTH') { badLink(); return; }
       if (!res || res.ok !== true) throw new Error(res && res.msg || 'The server had a problem.');
       handOver(newKey, res.user);
       begin(newKey);
-      Sync.loginSent = true;
       Sync.lastTry = Sync.lastData = Date.now();
       applySync(res, true, []);
       updateStatus();
