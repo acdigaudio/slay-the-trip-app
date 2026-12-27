@@ -31,6 +31,7 @@
     idle: 90000, idleEco: 180000,  // every other screen
     dataEvery: 180000,             // ask for roster changes this often
     timeout: 30000,
+    spotEvery: 900000,             // send the bus's location this often, if this chaperone shares it
     batch: 25
   };
   const WEATHER = [
@@ -201,6 +202,8 @@
 
   function loadSaved() {
     const own = function (x) { return x && x.u === owner(); };
+    const share = store.get('share');
+    if (own(share)) { Share.on = !!share.on; Share.off = !!share.off; Share.last = share.last || 0; }
     const ob = store.get('outbox');
     if (own(ob) && Array.isArray(ob.list)) S.outbox = ob.list;
     const rc = store.get('rc');
@@ -279,6 +282,9 @@
       titleV: S.live.titleV || '',
       outbox: batch
     };
+    const spot = Share.spot;
+    if (Share.off) req.spotOff = true;
+    else if (spot) req.spot = spot;
 
     return callServer(S.cred, req).then(function (res) {
       if (!res || res.ok !== true) {
@@ -286,6 +292,7 @@
         throw new Error(res && res.msg ? res.msg : 'The server had a problem.');
       }
       const progress = applySync(res, wantData, batch);
+      shareSent(res, spot);
       // The server answered but didn't save anything we sent: back off instead of retrying every second.
       if (batch.length && !progress) { Sync.fails++; Sync.why = 'stuck'; }
       else { Sync.fails = 0; Sync.why = ''; }
@@ -372,6 +379,8 @@
     if (res.live || outboxChanged || S.sent.length !== sentBefore) saveLive();
     saveMeta();
     renderOffline();
+
+    shareIfDue();
 
     const progress = !batch.length || batch.some(function (e) { return done[e.id]; });
     if (!S.bundle) return progress;
@@ -743,6 +752,7 @@
     $('me-metrics').innerHTML = m;
     $('me-rooms').innerHTML = mine.length ? '<div class="mt-4 pt-4 border-t border-gray-100">' + roomGroups(mine) + '</div>' : '';
     renderHomeCheck();
+    renderShare();
     renderQuick();
     renderRotator();
   }
@@ -1715,54 +1725,19 @@
     let h = sheetHead('App Info', '');
     h += '<div class="p-5 flex flex-col gap-4 text-sm text-gray-700">';
     h += '<div class="text-center"><img src="logo.svg" alt="" class="h-16 mx-auto mb-3"><p class="font-extrabold text-lg text-slate-900 leading-tight">' + esc(document.title) + '</p><p class="text-xs font-bold text-gray-400 mt-1">Version ' + APP_VERSION + '</p></div>';
-    h += '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm"><p class="font-extrabold text-gray-800 mb-1">Location test</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed mb-3">Checks whether this app may use your phone\'s location. Nothing is saved or sent.</p>' +
-      '<button data-act="loc-test" class="w-full bg-blue-600 text-white font-extrabold py-3.5 rounded-2xl">Test my location</button><div id="loc-result" role="status"></div></div>';
     h += '<div class="bg-blue-50 border border-blue-100 rounded-2xl p-4"><p class="font-extrabold text-blue-900 mb-2">What\'s new</p><ul class="list-disc pl-4 space-y-1 text-blue-800 font-medium text-[13px] leading-snug">' +
       '<li>Opens with no signal, once it\'s saved on your phone.</li>' +
       '<li>Works in dead zones: your taps wait on your phone and send themselves.</li>' +
       '<li>Meds: who\'s due now on your bus, PRN with "last given", a week grid, and Undo.</li>' +
       '<li>Room checks update on everyone\'s phone by themselves.</li>' +
       '<li>Give a Title: reward a student with a title for their app.</li>' +
+      '<li>Share your bus\'s location with families: a switch at the bottom of Home, off until you turn it on.</li>' +
       '<li>Alerts are gone. We use the Remind app for those now.</li></ul></div>';
     h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
     h += '<div class="bg-slate-50 border border-slate-200 rounded-2xl p-4"><p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">' + ic('bug', 'text-slate-400') + ' Support &amp; Feedback</p><p class="text-[13px] font-medium text-slate-600 leading-relaxed mb-3">If something breaks, please let me know so I can fix it.</p>' +
       (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=' + encodeURIComponent(document.title + ' Bug Report') + '" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
     h += '</div>';
     openSheet(h);
-  }
-  /**
-   * A temporary check, before the bus map is built: may the app use location when it's opened
-   * from an iPhone's Home Screen? The position itself is never shown, saved or sent.
-   */
-  function testLocation() {
-    const box = $('loc-result');
-    const icon = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-    const from = icon ? 'Opened from the Home Screen icon.' : 'Opened in a browser, not from the Home Screen icon.';
-    const started = Date.now();
-    let before = 'unknown', done = false, timer = 0;
-    const show = function (good, title, detail) {
-      box.innerHTML = '<div class="mt-3 flex gap-3 items-start text-sm font-medium text-slate-700"><span class="text-base mt-0.5 ' + (good === null ? 'text-sky-500' : good ? 'text-emerald-500' : 'text-red-600') + '">' +
-        ic(good === null ? 'circle-info' : good ? 'circle-check' : 'circle-xmark') + '</span><div><p class="font-extrabold">' + esc(title) + '</p><p>' + esc(detail) + '</p></div></div>';
-    };
-    const finish = function (good, title, detail) {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      show(good, title, detail + ' ' + from + ' Permission before the test: ' + before + '. Took ' + Math.round((Date.now() - started) / 1000) + ' seconds.');
-    };
-    if (!navigator.geolocation) { finish(false, 'Location isn\'t available', 'This app has no access to location at all.'); return; }
-    show(null, 'Checking…', 'If your phone asks, tap Allow.');
-    // Some iPhones have never answered at all, so stop waiting after a minute.
-    timer = setTimeout(function () { finish(false, 'No answer', 'The phone never replied.'); }, 60000);
-    if (navigator.permissions && navigator.permissions.query) {
-      navigator.permissions.query({ name: 'geolocation' }).then(function (r) { before = r.state; }).catch(function () { /* stays unknown */ });
-    }
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      finish(true, 'Location works', 'Found this phone to within about ' + Math.round(pos.coords.accuracy * 3.281).toLocaleString() + ' feet.');
-    }, function (err) {
-      const why = { 1: 'Location was refused', 2: 'Location wasn\'t found', 3: 'Location took too long' }[err.code] || 'Location failed';
-      finish(false, why, 'Code ' + err.code + (err.message ? ': ' + err.message : '') + '.');
-    }, { maximumAge: 0, timeout: 30000 });
   }
   function openDataCheck() {
     const c = S.bundle.check || [];
@@ -1799,6 +1774,9 @@
       showGate('Link not recognized', 'This link isn\'t on the chaperone list right now, so the trip data was removed from this phone. If that\'s a mistake, ask the trip leader to check the Chaperones tab, then open your link again.' +
         (kept ? ' ' + plural(kept, 'tap') + ' that hadn\'t been sent ' + (kept === 1 ? 'is' : 'are') + ' still saved and will send then.' : ''));
     } else {
+      // Nobody would be left on this phone to turn it off. With no signal, the server forgets by itself in 3 hours.
+      if (Share.on || Share.off) callServer(S.cred, { dataV: 'skip', liveV: S.liveV, spotOff: true }).catch(function () { /* see above */ });
+      Share.on = Share.off = false;
       store.wipe();
       showGate('Signed out', 'The trip data was removed from this phone. Open your personal link from your email to sign in again.');
     }
@@ -1846,7 +1824,7 @@
       schedule();
     },
     about: openAbout,
-    'loc-test': testLocation,
+    share: toggleShare,
     retry: function () {
       $('splash-retry').classList.add('hidden');
       $('splash-dots').classList.remove('hidden');
@@ -1947,6 +1925,7 @@
       const away = Date.now() - (Sync.hiddenAt || Date.now());
       if (Offline.stale && away > 300000 && !busyScreen()) { location.reload(); return; }
       checkForUpdate();
+      shareIfDue();
       updateStatus();
       if (S.ix) render(S.view); // clocks and "tonight" may have moved on
       if (S.outbox.length || Date.now() - Sync.lastTry > 10000) syncNow({ checkData: away > 60000 });
@@ -1954,6 +1933,98 @@
     });
     window.addEventListener('online', function () { updateStatus(); syncNow({}); });
     window.addEventListener('offline', updateStatus);
+  }
+
+  // ------------------------------------------------------------ sharing the bus's location
+  /*
+   * Off until this chaperone turns it on. Then, on trip days, the phone sends where it is when the
+   * app opens and about every 15 minutes while it stays open. The server keeps only the latest spot.
+   *   on:   the switch           off:  turned off, but the server hasn't been told yet
+   *   spot: waiting to be sent   last: when the server last took one
+   *   why:  what went wrong      tried, asking: so the phone is asked once at a time
+   */
+  const Share = { on: false, off: false, spot: null, last: 0, why: '', tried: 0, asking: false };
+  function saveShare() { store.set('share', { u: owner(), on: Share.on, off: Share.off, last: Share.last }); }
+
+  function toggleShare() {
+    Share.on = !Share.on;
+    Share.off = !Share.on;
+    Share.spot = null;
+    Share.why = '';
+    Share.last = 0;
+    saveShare();
+    if (Share.on) findSpot(true); // asks for permission now, not in the middle of the trip
+    else syncSoon();
+    renderShare();
+  }
+
+  /** Sends a new spot if it's time for one. */
+  function shareIfDue() {
+    if (!Share.on || !S.bundle || document.hidden || !tripDay(today())) return;
+    // Refused: asking again could bring up the phone's question every 15 minutes, so wait until the app is next opened.
+    if (Share.why === 'refused' || Date.now() - Share.tried < TIMING.spotEvery) return;
+    findSpot(false);
+  }
+
+  /**
+   * Asks the phone where it is. Don't check navigator.permissions first: an iPhone
+   * said "denied" there and then gave the location.
+   */
+  function findSpot(first) {
+    if (Share.asking) return;
+    if (!navigator.geolocation) { Share.why = 'refused'; renderShare(); return; }
+    Share.asking = true;
+    Share.tried = Date.now();
+    const done = function (why, pos) {
+      if (!Share.asking) return;
+      Share.asking = false;
+      clearTimeout(timer);
+      if (!Share.on) return; // turned off while the phone was looking
+      Share.why = why;
+      if (pos && tripDay(today())) {
+        const round = function (n) { return Math.round(n * 1000) / 1000; }; // about a block: enough for a bus
+        Share.spot = { lat: round(pos.coords.latitude), lng: round(pos.coords.longitude), at: nowMs() };
+        syncSoon();
+      }
+      if (first && why === 'refused') { Share.on = false; Share.off = true; saveShare(); syncSoon(); }
+      renderShare();
+    };
+    const timer = setTimeout(function () { done('lost'); }, 60000); // some iPhones never answer
+    navigator.geolocation.getCurrentPosition(function (pos) { done('', pos); }, function (err) { done(err.code === 1 ? 'refused' : 'lost'); }, { maximumAge: 300000, timeout: 30000 });
+  }
+
+  /** After a sync: what the server took. */
+  function shareSent(res, spot) {
+    if (res.spotOff && !Share.on) { Share.off = false; saveShare(); }
+    if (spot && typeof res.spot === 'boolean') {
+      if (Share.spot === spot) Share.spot = null;
+      if (res.spot && Share.on) { Share.last = spot.at; saveShare(); }
+    }
+    renderShare();
+  }
+
+  function renderShare() {
+    const el = $('home-share');
+    const bus = S.user && S.user.bus;
+    if (!bus && !Share.on) { el.innerHTML = ''; return; }
+    let text = 'On trip days, sends roughly where Bus ' + bus + ' is while this app is open. Families won\'t see your name. Your phone may ask for permission the first few times.';
+    let tone = 'text-gray-500';
+    if (Share.why === 'refused') {
+      text = 'Your phone didn\'t allow it. Turn on location for this app in your phone\'s settings, then ' + (Share.on ? 'close the app and open it again.' : 'try again.');
+      tone = 'text-red-600';
+    } else if (Share.on && !bus) text = 'You don\'t have a bus right now, so nothing is sent.';
+    else if (Share.on && Share.asking) text = 'Finding your location. If your phone asks, tap Allow.';
+    else if (Share.on && Share.why === 'lost') text = 'Couldn\'t find your location just now. It will try again.';
+    else if (Share.on && S.bundle && !tripDay(today())) {
+      const d = S.bundle.trip.dates;
+      text = d.length && today() < d[0] ? 'Ready. It starts sending on the first day of the trip.' : 'It only sends on trip days.';
+    }
+    else if (Share.on && Share.spot) text = 'Waiting to send.';
+    else if (Share.on && Share.last) text = 'Bus ' + bus + ' last sent ' + agoText(Share.last) + '.';
+    el.innerHTML = '<button data-act="share" role="switch" aria-checked="' + Share.on + '" aria-describedby="share-text" class="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 text-left">' +
+      '<span class="text-2xl text-blue-500">' + ic('map-location-dot') + '</span><span class="flex-1 text-base font-bold text-gray-700 leading-tight">Share my bus\'s location with families</span>' +
+      '<span class="flex-shrink-0 w-12 h-7 rounded-full p-1 transition-colors ' + (Share.on ? 'bg-blue-600' : 'bg-gray-300') + '"><span class="block w-5 h-5 rounded-full bg-white shadow-sm transition-transform' + (Share.on ? ' translate-x-5' : '') + '"></span></span></button>' +
+      '<p id="share-text" class="mt-2 px-4 text-xs font-medium ' + tone + '">' + esc(text) + '</p>';
   }
 
   // ------------------------------------------------------------ opening with no signal
@@ -2076,8 +2147,10 @@
       foldMeds();
       updateBadges();
       if (S.view === 'meds' || (S.view === 'checks' && S.checksMode === 'rooms')) render(S.view);
-      else if (S.view === 'home') renderQuick();
+      else if (S.view === 'home') { renderQuick(); renderShare(); }
+      shareIfDue();
     }, 30000);
+    shareIfDue();
     setTimeout(loadWeather, 1200);
 
     // For checking things from the browser console. Nothing here is secret: it's all on the phone already.
