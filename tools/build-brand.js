@@ -6,9 +6,10 @@ const { chromium } = require('playwright');
 
 const APPS = {
   // label: under the Home Screen icon, where phones cut off names past about 12 letters.
-  student: { name: 'Monumental', label: 'Monumental', color: '#1E40AF' },
-  chaperone: { name: 'Monumental Crew', label: 'Monumental', color: '#6B1530' }
+  student: { name: 'Monumental Student', label: 'Monumental', color: '#1E40AF' },
+  chaperone: { name: 'Monumental Chaperone', label: 'Monumental', color: '#6B1530' }
 };
+const GAMES = 'Monumental Games'; // the games as a group, in both apps. Each game keeps its own name.
 // Set aside for apps that aren't hosted here yet: games #4C1D95, survey #134E4A, dashboard #475569.
 
 // The columns are the bus colors. The blue is lighter than the bus blue so it shows up on the blue background.
@@ -54,7 +55,8 @@ const swap = function (file, changes) {
     swap(at('index.html'), [
       [/(<title>).*?(<\/title>)/, name],
       [/(<meta name="apple-mobile-web-app-title" content=").*?(">)/, label],
-      [/(<h1 data-app-name[^>]*>).*?(<\/h1>)/, name]
+      [/(<h1 data-app-name[^>]*>).*?(<\/h1>)/, name],
+      [/(<h2 data-games-name[^>]*>).*?(<\/h2>)/, GAMES]
     ]);
     swap(at('manifest.webmanifest'), [
       [/("name": ").*?(")/, name],

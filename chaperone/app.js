@@ -24,6 +24,7 @@
     { id: 'Wordly', name: 'Wordly', icon: 'spell-check', color: 'bg-amber-100 text-amber-600', about: 'Guess the secret word in three difficulties. New words each day.' },
     { id: 'HMS2DC', name: 'The DC Trail', icon: 'bus', color: 'bg-sky-100 text-sky-600', about: 'Get the bus from Hanover to DC and back on a budget.' }
   ];
+  const GAMES_NAME = document.getElementById('game-title').textContent; // before a game's own name replaces it
   const PREFIX = 'dcportal4:';
   const TIMING = {
     live: 20000, liveEco: 60000,   // Meds and Room Checks screens
@@ -1612,7 +1613,7 @@
   }
   function showGameList() {
     stopGame();
-    $('game-title').textContent = 'Games';
+    $('game-title').textContent = GAMES_NAME;
     $('games-back').classList.add('hidden');
     $('game-stage').classList.add('hidden');
     $('game-list').classList.remove('hidden');
@@ -1718,7 +1719,7 @@
       '<li>Room checks update on everyone\'s phone by themselves.</li>' +
       '<li>Give a Title: reward a student with a title for their app.</li>' +
       '<li>Alerts are gone. We use the Remind app for those now.</li></ul></div>';
-    h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
+    h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
     h += '<div class="bg-slate-50 border border-slate-200 rounded-2xl p-4"><p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">' + ic('bug', 'text-slate-400') + ' Support &amp; Feedback</p><p class="text-[13px] font-medium text-slate-600 leading-relaxed mb-3">If something breaks, please let me know so I can fix it.</p>' +
       (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=' + encodeURIComponent(document.title + ' Bug Report') + '" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
     h += '</div>';
