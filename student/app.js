@@ -73,25 +73,25 @@ function setWordlyDiff(diff) {
     }
 
     function safeStorageGet(key) { try { return localStorage.getItem(key); } catch(e) { return null; } }
-    function safeStorageSet(key, val) { try { localStorage.setItem(key, val); } catch(e) {} }
+    function safeStorageSet(key, val) { try { localStorage.setItem(key, val); } catch(e) { Health.note('Save on this phone', e); } }
     
     // ------------------------------------------------------------ server calls
     // The only place that talks to the server. The body goes as plain text because
     // Apps Script can't answer the check browsers make before sending JSON.
     // Fails with err.fromServer = true when the server itself said no.
+    // health is what the phone tells the dashboard about itself. See shared/health.js.
     function callServer(fn, args) {
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), 45000);
-        return fetch(SERVER, { method: 'POST', body: JSON.stringify({ cred: { k: injectedKey }, fn: fn, args: args || {} }), credentials: 'omit', cache: 'no-store', signal: ctl.signal })
+        const health = Health.report({ saved: isSaved() });
+        return fetch(SERVER, { method: 'POST', body: JSON.stringify({ cred: { k: injectedKey }, fn: fn, args: args || {}, health: health }), credentials: 'omit', cache: 'no-store', signal: ctl.signal })
             .then(r => r.json())
             .then(res => {
-                if (res && res.ok) return res.data;
+                if (res && res.ok) { Health.sent(health); return res.data; }
                 throw Object.assign(new Error(res && res.msg || 'The server had a problem.'), { fromServer: true });
             })
+            .catch(err => { Health.noteCall('Reach the server', err); throw err; })
             .finally(() => clearTimeout(timer));
-    }
-    function logProblem(where, err) {
-        if (err.fromServer) callServer('logError', { msg: where + ': ' + err.message }).catch(() => {});
     }
 
     // ------------------------------------------------------------ opening with no signal
@@ -105,9 +105,9 @@ function setWordlyDiff(diff) {
             .catch(err => {
                 if (hadOne) return; // already saved, just no signal to check for a new version
                 console.warn('Offline copy failed: ' + err);
-                if (navigator.onLine !== false) { offline.failed = true; showOfflineNote(); }
+                if (navigator.onLine !== false) { offline.failed = true; Health.note('Save the app for no signal', err); showOfflineNote(); }
             });
-        navigator.serviceWorker.ready.then(() => { offline.ready = true; offline.failed = false; showOfflineNote(); });
+        navigator.serviceWorker.ready.then(() => { offline.ready = true; offline.failed = false; Health.checkVersion('student'); showOfflineNote(); });
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }
     function checkForUpdate() {
@@ -116,12 +116,14 @@ function setWordlyDiff(diff) {
         offline.reg.update().catch(() => {});
     }
 
+    // Whether the app will open with no signal: both the screens and the student's data are on the phone.
+    function isSaved() { return offline.ready && !!safeStorageGet('hms_local_student_' + DATA_VERSION + '_' + injectedKey); }
+
     // The line at the bottom of Home that says whether the app will open with no signal.
     function showOfflineNote() {
-        const saved = !!safeStorageGet('hms_local_student_' + DATA_VERSION + '_' + injectedKey);
         const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
         let text = 'Saving the app to this phone…';
-        if (offline.ready && saved) text = 'Saved on this phone. Opens without signal.' + (iphone ? ' If you add it to your Home Screen, open it from there once on wifi too.' : '');
+        if (isSaved()) text = 'Saved on this phone. Opens without signal.' + (iphone ? ' If you add it to your Home Screen, open it from there once on wifi too.' : '');
         else if (offline.failed || offline.ready) text = "This phone couldn't save the app, so it needs a signal to open. Private browsing or full storage can cause this.";
         document.getElementById('offline-note').textContent = studentData.success ? text : '';
     }
@@ -130,6 +132,7 @@ function setWordlyDiff(diff) {
     // ------------------------------------------------------------ start
     const goodKey = k => /^[A-Za-z0-9]{20,64}$/.test(k || '') ? k : '';
 
+    Health.start('student');
     window.onload = function() {
         setUpOffline();
         if (batterySaverEnabled) applyBatterySaverState(true);
@@ -148,7 +151,7 @@ function setWordlyDiff(diff) {
         if (localStudentData) {
             try { cachedItinerary = JSON.parse(safeStorageGet('hms_itinerary')); } catch(e) {}
             try { games = JSON.parse(safeStorageGet('hms_games')) || {}; } catch(e) {}
-            try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); }
+            try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); Health.note('Open the saved data', e); }
             try {
                 const ticker = JSON.parse(safeStorageGet('hms_ticker'));
                 if (ticker) { globalLeaderboardCache = ticker.leaderboards || null; buildTickerSlides(ticker); }
@@ -158,6 +161,7 @@ function setWordlyDiff(diff) {
 
         const firstLoad = canRetry => loadPortalData(ok => {
             if (ok) {
+                // Tells the dashboard this phone is ready, once it's had time to save the app.
                 const randomDelay = Math.floor(Math.random() * 20000) + 5000;
                 setTimeout(() => { callServer('logLogin').catch(() => {}); }, randomDelay);
             } else if (canRetry && navigator.onLine !== false) {
@@ -210,7 +214,6 @@ function setWordlyDiff(diff) {
         }).catch(err => {
             lastLoadFailed = true;
             showOfflineBadge(true);
-            logProblem('Load', err);
             done(false);
         });
     }
@@ -678,7 +681,6 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
             safeStorageSet('hms_local_student_' + DATA_VERSION + '_' + injectedKey, JSON.stringify(studentData));
             closeTitleModal(); showToast("Title updated!", "success");
         }).catch(err => {
-            logProblem('Save Title', err);
             showToast(err.fromServer ? err.message : "Titles need a signal to save. Try again when you have one.", "error");
         }).finally(() => {
             btn.innerHTML = 'Save Title'; btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed');

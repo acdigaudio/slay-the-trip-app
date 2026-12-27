@@ -12,15 +12,16 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const EXEC = 'https://script.google.com/macros/s/TEST/exec';
 
-/** tabs: { name: rows }. props: script properties. others: { id: tabs }, more spreadsheets. Code.js is read from slay-the-trip, next to this repo. */
+/** tabs: { name: rows }. props: script properties. others: { id: tabs }, more spreadsheets. The code is read from slay-the-trip, next to this repo. */
 function makeServer(app, tabs, props, others) {
-  const code = path.join(process.env.SERVER_REPO || path.join(ROOT, '..', 'slay-the-trip'), app, 'Code.js');
+  const code = path.join(process.env.SERVER_REPO || path.join(ROOT, '..', 'slay-the-trip'), app);
   const bookOf = function (tabs) {
     const sheetOf = function (name) {
       const g = function () { return tabs[name]; };
       const s = {
         getName: function () { return name; },
         getLastRow: function () { return g().length; },
+        getMaxRows: function () { return 1000; },
         getLastColumn: function () { return g().length ? g()[0].length : 0; },
         setFrozenRows: function () {},
         appendRow: function (r) { g().push(r); },
@@ -78,7 +79,9 @@ function makeServer(app, tabs, props, others) {
       }
     }
   });
-  vm.runInContext(fs.readFileSync(code, 'utf8'), ctx);
+  // Every script file in the app's folder shares one scope, as in Apps Script
+  fs.readdirSync(code).filter(function (f) { return f.endsWith('.js'); })
+    .forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(code, f), 'utf8'), ctx); });
   return {
     tabs: tabs, props: props, mem: mem, ctx: ctx, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
@@ -94,7 +97,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 
 const site = http.createServer(function (q, a) {
   let p = q.url.split('?')[0];
   if (p.endsWith('/')) p += 'index.html';
-  if (p.endsWith('/ticker.js')) p = '/shared/ticker.js'; // the publish workflow copies it into each app
+  if (/\/(ticker|health)\.js$/.test(p)) p = '/shared/' + p.split('/').pop(); // the publish workflow copies them into each app
   const file = path.join(ROOT, path.normalize(p));
   if (!fs.existsSync(file)) { a.statusCode = 404; a.end(); return; }
   let body = fs.readFileSync(file);
