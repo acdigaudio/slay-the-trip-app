@@ -73,7 +73,7 @@ function makeStudent() {
   return helpers.makeServer('Student', {
     Students: [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Chaperone', 'Roommates'], ['Ava One', 'one@example.org', ONE, '101', '1', 'Pat', '']],
     'Master Titles': [['Title Name', 'Type', 'Unlock Category', 'Threshold']], Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address']],
-    Settings: [['trip_active', 'TRUE']], Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title', 'Days']], Log_Titles: [['When', 'Name', 'Adj', 'Root']]
+    Settings: [['trip_active', 'TRUE']], Log_Titles: [['When', 'Name', 'Adj', 'Root']]
   }, props);
 }
 

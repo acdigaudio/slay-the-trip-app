@@ -70,7 +70,7 @@ function makeServer(app, tabs, props, others) {
     LockService: { getScriptLock: function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {} }; } },
     PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = String(v); }, deleteProperty: function (k) { delete props[k]; } }; } },
     HtmlService: { createHtmlOutput: html, XFrameOptionsMode: { ALLOWALL: 1 } },
-    MailApp: { sendEmail: function (m) { mail.push(m); } },
+    MailApp: { sendEmail: function (m) { mail.push(m); }, getRemainingDailyQuota: function () { return 1500; } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (t) { return { setMimeType: function () { return { text: t }; } }; } },
     Session: { getScriptTimeZone: function () { return 'America/New_York'; } },
     UrlFetchApp: { fetchAll: function () { throw new Error('no weather here'); } },
@@ -95,9 +95,22 @@ function makeServer(app, tabs, props, others) {
     tabs: tabs, props: props, rosterId: rosterId, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     run: function (js) { return vm.runInContext(js, ctx); },
-    post: function (body) { this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
+    newRun: function () { vm.runInContext("if (typeof scoreRowsRead_ !== 'undefined') scoreRowsRead_ = {}", ctx); }, // Google forgets variables between requests
+    post: function (body) { this.newRun(); this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
     page: function (params) { return ctx.doGet({ parameter: params }).getContent(); }
   };
+}
+
+/** Puts scores in the games' spreadsheets. rows: [email, game, points, level or title, games played, name]. The points of several games go in the first. */
+function addScores(s, rows) {
+  const tabs = { Trivia: [], Artsy: [], Artifact: [], Wordly: [], Trail: [] };
+  rows.forEach(function (r) {
+    for (let i = 0; i < (r[4] || 1); i++) tabs[r[1]].push(['2027-06-0' + (i + 1) + 'T14:00:00Z', r[5] || '', r[0], i ? 0 : r[2], r[1] === 'Artsy' ? r[3] : '', r[1] === 'Wordly' ? r[3] : '']);
+  });
+  Object.keys(tabs).forEach(function (g) {
+    s.addBook(s.run('SCORE_SHEETS.' + g), { Scores: [['Time', 'Name', 'Email', 'Score', 'Title', 'Difficulty']].concat(tabs[g]) });
+  });
+  s.newRun();
 }
 
 // ---------------------------------------------------------------- the hosted page, like GitHub Pages
@@ -155,4 +168,4 @@ function gamesSaved(p, ids) {
   }, ids);
 }
 
-module.exports = { gamesSaved: gamesSaved, makeServer: makeServer, phone: phone, site: site, web: web };
+module.exports = { gamesSaved: gamesSaved, makeServer: makeServer, addScores: addScores, phone: phone, site: site, web: web };
