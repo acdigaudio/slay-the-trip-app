@@ -95,12 +95,17 @@ function setWordlyDiff(diff) {
     }
 
     // ------------------------------------------------------------ opening with no signal
-    const offline = { ready: false, failed: false, stale: false, reg: null, checked: Date.now() };
+    const offline = { ready: false, failed: false, stale: false, reg: null, checked: Date.now(), opened: Date.now() };
     function setUpOffline() {
         if (!('serviceWorker' in navigator)) { offline.failed = true; return; }
-        // A new version takes over by itself. This page keeps running the old one until it's next opened.
+        // A new version takes over by itself, but this page still runs the old one. If they only just
+        // opened the app or tapped refresh, switch now. Otherwise wait until they come back to it.
         const hadOne = !!navigator.serviceWorker.controller;
-        navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne) offline.stale = true; });
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadOne) return;
+            offline.stale = true;
+            if (Date.now() - offline.opened < 15000 && currentTab === 'home' && !isBusy()) location.reload();
+        });
         navigator.serviceWorker.register('sw.js').then(reg => { offline.reg = reg; })
             .catch(err => {
                 if (hadOne) return; // already saved, just no signal to check for a new version
@@ -110,8 +115,9 @@ function setWordlyDiff(diff) {
         navigator.serviceWorker.ready.then(() => { offline.ready = true; offline.failed = false; Health.checkVersion('student'); showOfflineNote(); });
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }
-    function checkForUpdate() {
-        if (!offline.reg || navigator.onLine === false || Date.now() - offline.checked < 3600000) return;
+    // An iPhone can keep the app open in the background for days, so opening it often doesn't load the page again.
+    function checkForUpdate(now) {
+        if (!offline.reg || navigator.onLine === false || (!now && Date.now() - offline.checked < 300000)) return;
         offline.checked = Date.now();
         offline.reg.update().catch(() => {});
     }
@@ -243,6 +249,7 @@ function setWordlyDiff(diff) {
         if (Date.now() - lastLoadAt < (lastLoadFailed ? 15000 : 120000)) return;
         if (isBusy()) return; // don't interrupt
         if (offline.stale) { location.reload(); return; }
+        offline.opened = Date.now();
         checkForUpdate();
         loadPortalData(() => {});
     });
@@ -282,6 +289,9 @@ function setWordlyDiff(diff) {
         const btn = document.getElementById('manual-refresh-btn');
         const icon = document.getElementById('manual-refresh-icon');
         if (btn && btn.disabled) return;
+        if (offline.stale && currentTab === 'home' && !isBusy()) { location.reload(); return; }
+        offline.opened = Date.now();
+        checkForUpdate(true);
         if(icon) icon.classList.add('animate-spin', 'text-emerald-400');
         if(btn) { btn.disabled = true; btn.classList.add('opacity-50', 'cursor-not-allowed'); btn.classList.remove('hover:bg-slate-800'); }
         loadPortalData(ok => {
