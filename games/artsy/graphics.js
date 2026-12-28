@@ -55,7 +55,6 @@
       if (!this.active) return;
       context.save(); context.globalAlpha = Math.max(0, this.alpha);
       context.fillStyle = this.color; context.font = '900 28px sans-serif'; context.textAlign = 'center';
-      context.shadowColor = 'rgba(0,0,0,0.1)'; context.shadowBlur = 4; context.shadowOffsetY = 2;
       context.fillText(this.text, this.x, this.y); context.restore();
     }
   }

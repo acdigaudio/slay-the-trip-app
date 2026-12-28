@@ -118,7 +118,7 @@ window.Play = (function () {
     skew = await Games.kept('skew') || 0;
     if (got && showing !== 'start') { fresher = data; return; }
     await take(data);
-    draw();
+    if (showing) draw(); // unless they pressed Start meanwhile
   }
 
   /** Gets the newest data right away, for a game that shows a leaderboard while it runs. */
@@ -131,6 +131,7 @@ window.Play = (function () {
     game = config;
     Health.start('games', id);
     if (!key) { problem('Open this from your app', 'Open the Monumental app from your email, then choose this game.'); return; }
+    watchForCrash();
     Games.saveScreens();
     skew = await Games.kept('skew') || 0;
     const saved = await Games.loaded(id, key);
@@ -145,6 +146,24 @@ window.Play = (function () {
         ? 'This game isn\'t saved on this phone yet. Open it once with signal, and then it works anywhere.'
         : err.fromServer ? err.message : 'The game didn\'t answer. Check your signal and try again.', () => start(config));
     }
+  }
+
+  // Leaving a game always hides it first. If the note below is still there next time, the phone or browser
+  // stopped the game while it was on the screen, and the dashboard should hear about it.
+  let watching = false;
+  function watchForCrash() {
+    if (watching) return; // Try again starts over
+    watching = true;
+    const mark = 'open-' + id;
+    const set = on => { try { if (on) localStorage.setItem(mark, String(Date.now())); else localStorage.removeItem(mark); } catch (e) { /* storage is blocked */ } };
+    try {
+      const since = Number(localStorage.getItem(mark));
+      if (since) Health.note('While playing', 'The game stopped by itself (last seen ' + new Date(since).toLocaleTimeString('en-US', { timeZone: ZONE }) + ')');
+    } catch (e) { /* storage is blocked */ }
+    set(!document.hidden);
+    setInterval(() => { if (!document.hidden) set(true); }, 5000);
+    window.addEventListener('pagehide', () => set(false));
+    document.addEventListener('visibilitychange', () => set(!document.hidden));
   }
 
   /** Saves something on the phone and sends it when there's signal. replace: only the newest one matters. */
