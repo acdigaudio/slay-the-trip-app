@@ -1158,7 +1158,7 @@
     }
     const rows = dueRows(S.medDate, S.medSlot, bk, medSearch());
     let h = '';
-    if (!S.bundle.trip.dates.length) h += note('Trip dates aren\'t set yet, so this shows today. Add "Trip Start Date" to the Config tab.');
+    if (!S.bundle.trip.dates.length) h += note('Trip dates aren\'t set yet, so this shows today. Fill in "Trip start date" on the Trip Roster\'s Settings tab.');
     else if (S.bundle.trip.dates.indexOf(t) === -1) h += note('Today isn\'t a trip day. You\'re looking at ' + dayLabel(S.medDate) + '.');
     else if (S.medDate !== t) h += note('You\'re looking at ' + dayLabel(S.medDate) + ', not today.');
     if (!rows.length) {
@@ -1234,7 +1234,7 @@
     const cols = 'grid-template-columns:minmax(0,1fr) repeat(' + dates.length + ',2.6rem)';
     const head = '<div class="grid gap-1 items-end text-center text-[10px] font-extrabold uppercase text-gray-400 mb-1" style="' + cols + '"><div></div>' +
       dates.map(function (d) { return '<div class="' + (d === t ? 'text-purple-600' : '') + '">' + esc(dayLabel(d).split(' ')[0]) + '</div>'; }).join('') + '</div>';
-    $('med-list').innerHTML = (S.bundle.trip.dates.length ? '' : note('Trip dates aren\'t set yet. Add "Trip Start Date" to the Config tab.')) + rows.map(function (s) {
+    $('med-list').innerHTML = (S.bundle.trip.dates.length ? '' : note('Trip dates aren\'t set yet. Fill in "Trip start date" on the Trip Roster\'s Settings tab.')) + rows.map(function (s) {
       let h = '<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">';
       h += '<div role="button" tabindex="0" data-act="student" data-k="' + esc(s.k) + '" class="cursor-pointer mb-3"><p class="font-extrabold text-gray-900 text-base leading-tight flex items-center gap-1.5 flex-wrap">' + esc(s.n) + '<span class="inline-flex gap-1 text-sm">' + flagIcons(s) + '</span></p><p class="text-xs font-bold text-gray-500 mt-0.5">Rm ' + esc(s.rk || '?') + ' · Bus ' + esc(s.bus || '?') + '</p></div>';
       h += head;

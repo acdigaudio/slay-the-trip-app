@@ -22,7 +22,7 @@ const mail = function (n) { return n.split(' ')[0].toLowerCase() + '@example.org
 
 function makeServer(tabs) {
   const s = helpers.makeServer('Dashboard', tabs, { Artsy: 'https://script.google.com/macros/s/ARTSY/exec', Wordly: 'https://script.google.com/macros/s/WORDLY/exec' });
-  s.addBook(s.run('ROSTER_SHEET_ID'), {
+  s.addBook(s.rosterId, {
     Students: [['Student Name', 'Email', 'Key']].concat(students.map(function (n) { return [n, mail(n), '9'.repeat(32)]; })),
     Chaperones: [['Name', 'Email', 'Key'], ['Pat Example', 'pat@example.org', '8'.repeat(32)], ['Sam Example', 'sam@example.org', '7'.repeat(32)]]
   });
@@ -79,7 +79,7 @@ async function buttons(browser) {
   s.addBook(DASH.sorter.id, { Girls: girls, Boys: boys });
   s.addBook(DASH.survey.id, { 'Student Data': survey });
   s.addBook(DASH.chaperones.id, { Chaperones: chaperones });
-  s.addBook(s.run('ROSTER_SHEET_ID'), {
+  s.addBook(s.rosterId, {
     Students: [['Student Name', 'Email'], ['Ana Example', 'ana@example.org'], ['Zoë Example', 'zoe@example.org'], ['Ben Example', 'ben@example.org']],
     Chaperones: [['Name', 'Email'], ['Pat Example', 'pat@example.org'], ['Sam Example', 'sam@example.org']]
   });
@@ -210,6 +210,34 @@ async function buttons(browser) {
   await p.close();
 }
 
+/** The trip settings card, and the button that makes the tab. */
+async function settings(browser) {
+  const s = makeServer({});
+  const roster = {};
+  const portal = { Settings: [['trip_active', false], ['Demo Day', 'monday'], ['Trip Start Date', new Date('2027-06-07T04:00:00Z')]] };
+  s.addBook(s.rosterId, roster);
+  s.addBook(s.run('STUDENT_SHEET_ID'), portal);
+  const p = await open(browser, s);
+  const card = p.locator('h2', { hasText: 'Trip settings' }).locator('+ .card');
+  ok('offers to make the Settings tab', /no Settings tab yet/.test(await card.innerText()));
+  await card.locator('button').click();
+  await p.waitForFunction(function () { return /The settings look right/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
+  const value = function (row) { return (roster.Settings || []).filter(function (r) { return r[0] === row; }).map(function (r) { return r[1]; })[0]; };
+  ok('it starts with what the apps used', value('Trip start date') === '6/7/2027' && value('Trip days') === 4 && value('Trip on') === 'No' && value('Demo day') === 'Monday' && value('Support email') === '' && /ARTSY\/exec/.test(value('Artsy Idler address')), roster);
+  ok('and the card says it looks right', /The settings look right/.test(await card.innerText()), await card.innerText());
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/settings.png' });
+
+  roster.Settings.forEach(function (r) { if (r[0] === 'Trip start date') r[1] = '6/8/2027'; if (r[0] === 'Trip on') r[1] = 'maybe'; });
+  s.ctx.makeSettings();
+  ok('pressing it again changes nothing', value('Trip start date') === '6/8/2027');
+  await p.locator('#refresh').click();
+  await p.waitForFunction(function () { return /isn't a Monday/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
+  ok('it says what\'s wrong', /isn't a Monday/.test(await card.innerText()) && /"Trip on" can't be used/.test(await card.innerText()), await card.innerText());
+  s.user = 'someone@example.org';
+  ok('nobody else can make the tab', (function () { try { s.ctx.makeSettings(); return false; } catch (e) { return /only for its owner/.test(e.message); } })());
+  await p.close();
+}
+
 (async function () {
   const browser = await chromium.launch();
   const tabs = {
@@ -262,6 +290,7 @@ async function buttons(browser) {
   await p.close();
 
   await buttons(browser);
+  await settings(browser);
 
   await browser.close();
   console.log(bad ? bad + ' FAILED' : 'All passed');

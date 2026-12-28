@@ -24,6 +24,7 @@ function makeServer(app, tabs, props, others) {
         getMaxRows: function () { return 1000; },
         getLastColumn: function () { return g().length ? g()[0].length : 0; },
         setFrozenRows: function () {},
+        setColumnWidth: function () { return s; },
         appendRow: function (r) { g().push(r); },
         getRange: function (r, c, h, w) {
           const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
@@ -67,7 +68,7 @@ function makeServer(app, tabs, props, others) {
     SpreadsheetApp: { getActiveSpreadsheet: function () { return book; }, openById: function (id) { if (!books[id]) throw new Error('no such sheet'); return books[id]; }, flush: function () {} },
     CacheService: { getScriptCache: function () { return cache; } },
     LockService: { getScriptLock: function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {} }; } },
-    PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = v; } }; } },
+    PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = String(v); }, deleteProperty: function (k) { delete props[k]; } }; } },
     HtmlService: { createHtmlOutput: html, XFrameOptionsMode: { ALLOWALL: 1 } },
     MailApp: { sendEmail: function (m) { mail.push(m); } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (t) { return { setMimeType: function () { return { text: t }; } }; } },
@@ -87,8 +88,11 @@ function makeServer(app, tabs, props, others) {
   // Every script file in the app's folder shares one scope, as in Apps Script
   fs.readdirSync(code).filter(function (f) { return f.endsWith('.js'); })
     .forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(code, f), 'utf8'), ctx); });
+  // The Trip Roster: 'ROSTER' in others, or an empty one with no Settings tab yet
+  const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
+  if (rosterId) books[rosterId] = books.ROSTER || bookOf({});
   return {
-    tabs: tabs, props: props, mem: mem, ctx: ctx, mail: mail, posts: [],
+    tabs: tabs, props: props, rosterId: rosterId, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     run: function (js) { return vm.runInContext(js, ctx); },
     post: function (body) { this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
