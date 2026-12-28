@@ -207,7 +207,7 @@ function setWordlyDiff(diff) {
             safeStorageSet('hms_ticker', JSON.stringify(payload.ticker));
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
-            Games.start(games, injectedKey, showGamesNote).then(() => Games.prepare());
+            Games.start(games, injectedKey, showGamesNote).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
             showOfflineBadge(false);
             const shownBefore = JSON.stringify([studentData && studentData.bus, cachedItinerary]);
             cachedItinerary = payload.itinerary;
@@ -858,7 +858,14 @@ function loadGames() { Games.hurry(); }
 
 // The games are saved on the phone by shared/games.js.
 function showGamesNote() {
-    Games.statusLine().then(text => { document.getElementById('games-note').textContent = text; });
+    Games.statusLine().then(text => {
+        document.getElementById('games-note').textContent = text;
+        document.querySelectorAll('[data-do=launchGame]').forEach(button => {
+            const about = button.querySelector('div:last-child > span:last-child');
+            if (!about.dataset.text) about.dataset.text = about.textContent;
+            about.textContent = Games.isPaused(button.dataset.arg2) ? 'Paused for now. Check back later.' : about.dataset.text;
+        });
+    });
 }
 
 function launchGame(title, name) {

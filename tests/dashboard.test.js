@@ -64,6 +64,136 @@ async function open(browser, s) {
   return page;
 }
 
+/** The buttons and the map, with the real scripts of the apps they talk to. */
+async function buttons(browser) {
+  const key = function (n) { return String(n).repeat(32); };
+  const tabs = {};
+  const s = makeServer(tabs);
+  const DASH = s.run("KEY_BOOKS"), HEALTH_ID = '1ZXJyS85b5PnCk8H1N7qQIVSKX5wVRAwz7Hv2Rv9q0Js';
+  const girls = [['Student Name', 'Email', 'Room #', 'Key'], ['Ana Example', 'ana@example.org', '101', key(1)], ['Zoë Example', 'zoe@example.org', '101', key(2)]];
+  const boys = [['Key', 'Student Name', 'Email'], [key(3), 'Ben Example', 'ben@example.org'], [key(3), 'Eli Example', 'eli@example.org']];
+  const survey = [['Student Name', 'Gender', 'Email', 'Key', 'Submitted'], ['Ben Example', 'M', 'ben@example.org', key(3), true], ['Zoë Example', 'F', 'zoe@example.org', key(2), true]];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-');
+  const chaperones = [['Name', 'Email', 'Role', 'Bus Override', 'Key'], ['Pat Example', 'pat@example.org', 'Nurse', '1', key(8)], ['Sam Example', 'sam@example.org', 'Chaperone', '1', key(7)], ['Kim Example', 'kim@example.org', 'Chaperone', '2', key(6)]];
+  const portalTabs = { Students: [['Student Name', 'Email', 'Key']].concat(girls.slice(1).map(function (r) { return [r[0], r[1], r[3]]; })) };
+  s.addBook(DASH.sorter.id, { Girls: girls, Boys: boys });
+  s.addBook(DASH.survey.id, { 'Student Data': survey });
+  s.addBook(DASH.chaperones.id, { Chaperones: chaperones });
+  s.addBook(s.run('ROSTER_SHEET_ID'), {
+    Students: [['Student Name', 'Email'], ['Ana Example', 'ana@example.org'], ['Zoë Example', 'zoe@example.org'], ['Ben Example', 'ben@example.org']],
+    Chaperones: [['Name', 'Email'], ['Pat Example', 'pat@example.org'], ['Sam Example', 'sam@example.org']]
+  });
+  const url = function (n) { return 'https://script.google.com/macros/s/' + n + '/exec'; };
+  Object.assign(s.props, { Student: url('STUDENT'), Chaperone: url('CHAPERONE') });
+  const book = {}; book[HEALTH_ID] = tabs;
+  const apps = {
+    STUDENT: helpers.makeServer('Student', portalTabs, { APP_URL: 'https://app.test/student/' }, book),
+    CHAPERONE: helpers.makeServer('Chaperone', {
+      Chaperones: chaperones, Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']],
+      Config: [['Setting', 'Value'], ['Trip Start Date', Number(today[1]) + '/' + Number(today[2]) + '/' + today[0]]], Itinerary: [['Date', 'Time', 'Bus', 'Item']]
+    }, { APP_URL: 'https://app.test/chaperone/' }, book),
+    WORDLY: helpers.makeServer('Wordly', {}, {}, book)
+  };
+  const sent = [];
+  const answer = function (q) {
+    const app = apps[/s\/(\w+)\/exec/.exec(q.url)[1]];
+    if (q.method === 'post') sent.push({ app: app, text: q.payload });
+    const text = q.method !== 'post' ? '{"ok":true}' : app ? app.post(q.payload) : '{"ok":false,"msg":"Unknown request."}'; // Artsy Idler isn't updated yet
+    return { getContentText: function () { return text; }, getResponseCode: function () { return 200; } };
+  };
+  s.ctx.UrlFetchApp = { fetch: function (u) { return answer({ url: u }); }, fetchAll: function (list) { return list.map(function (q) { return /sw\.js/.test(q.url) ? { getContentText: function () { return ''; } } : answer(q); }); } };
+  s.ctx.Utilities.base64Encode = function (b) { return Buffer.from(b).toString('base64'); };
+  const pins = [];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEklEQVR4nGPcvHY1AwMDEwMDAwAR0QH3m1sJ5wAAAABJRU5ErkJggg==', 'base64');
+  const map = { setSize: function () { return map; }, setCenter: function () { return map; }, setZoom: function () { return map; }, setMarkerStyle: function (a, c, l) { pins.push(l); return map; }, addMarker: function () { return map; }, getBlob: function () { return { getBytes: function () { return png; } }; } };
+  s.ctx.Maps = { newStaticMap: function () { return map; }, StaticMap: { MarkerSize: { MID: 'mid' } } };
+
+  // Three phones share: two on bus 1, one on bus 2 from too long ago
+  const share = function (k, lat, min) { return JSON.parse(apps.CHAPERONE.post(JSON.stringify({ cred: { k: k }, req: { spot: { lat: lat, lng: -77.03, at: now - min * 60000 } } }))); };
+  ok('chaperones\' phones can share a spot today', share(key(8), 38.891, 20).spot === true && share(key(7), 38.897, 3).spot === true && share(key(6), 38.9, 170).spot === true);
+  apps.CHAPERONE.mem.forEach(function (v, k) { if (/^spot_/.test(k) && /"bus":"2"/.test(v)) apps.CHAPERONE.mem.set(k, v.replace(/"at":\d+/, '"at":' + (now - 200 * 60000))); });
+
+  const p = await open(browser, s);
+  const main = function () { return p.locator('main').innerText(); };
+  let text = await main();
+  ok('the map lists each bus, with its newest spot', /Bus 1\s*3 minutes ago, from 2 phones/.test(text) && /Bus 2\s*No spot yet/.test(text) && pins.join() === '1', [text.slice(0, 900), pins]);
+  ok('and links to it', /query=38\.897,-77\.03$/.test(await p.locator('a', { hasText: 'Open in Maps' }).first().getAttribute('href')));
+  ok('the map never says whose phone', !/Pat|Sam|Kim/.test(JSON.stringify(s.ctx.getBusMap())));
+
+  const find = async function (name) { await p.fill('#search', name); return p.locator('.line', { hasText: name }).last(); };
+  const says = async function (re, ms) { return p.waitForFunction(function (src) { return new RegExp(src).test(document.querySelector('main').innerText); }, re.source, { timeout: ms || 5000 }).then(function () { return true; }, function () { return false; }); };
+  let row = await find('Ana Example');
+  await row.locator('button', { hasText: 'Send link' }).click();
+  ok('it asks before sending', await says(/It goes to ana@example\.org/) && !apps.STUDENT.mail.length);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/dashboard-buttons.png', fullPage: true });
+  await p.locator('button', { hasText: 'Cancel' }).click();
+  ok('Cancel sends nothing', !apps.STUDENT.mail.length && await p.locator('.ask').count() === 0);
+  await row.locator('button', { hasText: 'Send link' }).click();
+  await p.locator('button', { hasText: 'Yes, send it' }).click();
+  ok('sends a student their link', await says(/Sent to ana@example\.org/) && apps.STUDENT.mail.length === 1 && apps.STUDENT.mail[0].to === 'ana@example.org' && apps.STUDENT.mail[0].htmlBody.includes('student/?k=' + key(1)), apps.STUDENT.mail);
+  await p.locator('.ask button', { hasText: 'OK' }).click();
+
+  await p.clock.install();
+  row = await find('Zoë Example');
+  await row.locator('button', { hasText: 'Replace link' }).click();
+  if (process.env.SHOTS) await p.locator('.ask').screenshot({ path: process.env.SHOTS + '/dashboard-replace.png' });
+  await p.locator('button', { hasText: 'Yes, replace it' }).click();
+  ok('replacing waits until the portal has the new key', await says(/Key replaced\. Waiting for the student portal/) && apps.STUDENT.mail.length === 1);
+  const fresh = girls[2][3];
+  ok('the key changes in the Sorter and the Survey, for that student only', fresh !== key(2) && /^[a-z0-9]{32}$/.test(fresh) && survey[2][3] === fresh && survey[1][3] === key(3) && girls[1][3] === key(1));
+  portalTabs.Students[2][2] = fresh; // the import catches up
+  await p.clock.fastForward(21000);
+  ok('then the new link goes out', await says(/Done\. The new link is on its way to zoe@example\.org/) && apps.STUDENT.mail[1].htmlBody.includes('?k=' + fresh), await main());
+  const load = function (k) { return JSON.parse(apps.STUDENT.post(JSON.stringify({ cred: { k: k }, fn: 'logLogin' }))).ok; };
+  ok('the old link stops working right away', !load(key(2)) && load(fresh));
+  await p.locator('.ask button', { hasText: 'OK' }).click();
+
+  row = await find('Ben Example');
+  await row.locator('button', { hasText: 'Replace link' }).click();
+  await p.locator('button', { hasText: 'Yes, replace it' }).click();
+  ok('two people with one key is left alone', await says(/Nothing was changed\. Someone else in the Sorter has the same key/) && boys[1][0] === key(3));
+  await p.locator('.ask button', { hasText: 'OK' }).click();
+
+  row = await find('Pat Example');
+  await row.locator('button', { hasText: 'Replace link' }).click();
+  ok('it warns what a chaperone\'s old phone will do', await says(/erases its saved trip data/));
+  await p.locator('button', { hasText: 'Yes, replace it' }).click();
+  ok('replaces a chaperone\'s link', await says(/on its way to pat@example\.org/) && chaperones[1][4] !== key(8) && apps.CHAPERONE.mail[0].htmlBody.includes('?k=' + chaperones[1][4]), await main());
+  ok('and the old one is refused, so that phone erases its copy', share(key(8), 38.9, 1).code === 'AUTH');
+  await p.locator('.ask button', { hasText: 'OK' }).click();
+
+  const game = function (n) { return p.locator('.tiles .card', { hasText: n }); };
+  await game('Wordly').locator('button').click();
+  ok('pauses a game in the game and both apps', await says(/Paused since/) && ['WORDLY', 'STUDENT', 'CHAPERONE'].every(function (a) { return apps[a].props.PAUSED_GAMES === 'Wordly'; }), await game('Wordly').innerText());
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/dashboard-paused.png', fullPage: true });
+  await game('Artsy').locator('button').click();
+  ok('says which app a pause didn\'t reach', await says(/Didn't reach Artsy Idler \(Needs its new version deployed\)/) && apps.STUDENT.props.PAUSED_GAMES === 'Wordly,Artsy');
+  await game('Wordly').locator('button', { hasText: 'Unpause' }).click();
+  await p.waitForFunction(function () { return Array.from(document.querySelectorAll('.tiles .card')).some(function (c) { return /Wordly/.test(c.innerText) && /\nPause$/.test(c.innerText.trim()); }); });
+  ok('unpauses one and leaves the other', apps.WORDLY.props.PAUSED_GAMES === '' && apps.CHAPERONE.props.PAUSED_GAMES === 'Artsy');
+  ok('nothing runs off the side with everything open', await p.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }));
+
+  // The apps answer anyone on the internet
+  const count = apps.STUDENT.mail.length;
+  const last = sent.filter(function (o) { return o.app === apps.STUDENT && /sendLink/.test(o.text); }).pop().text;
+  const refused = function (t) { const a = JSON.parse(apps.STUDENT.post(t)); return a.order === true && a.ok === false && /isn't from the dashboard/.test(a.msg); };
+  ok('an order can\'t be used twice', refused(last));
+  ok('or changed, or made up', refused(last.replace('zoe@', 'eve@')) && refused('{"order":"sendLink","args":{}}') && apps.STUDENT.mail.length === count);
+  const text2 = '{"order":"pause","args":{"game":"Trivia","on":true}}';
+  tabs.Orders[1] = [s.ctx.orderMark_(text2), new Date(Date.now() - 6 * 60000)];
+  ok('or used late', refused(text2));
+  for (let i = 0; i < 25; i++) s.ctx.getBusMap();
+  ok('the Orders tab stays short', tabs.Orders.length === 21, tabs.Orders.length);
+  const written = JSON.stringify([tabs['Button Log'], tabs.Orders]);
+  ok('each button is logged, with no keys', tabs['Button Log'].length === 9 && ![key(1), key(2), fresh, key(8), chaperones[1][4]].some(function (k) { return written.includes(k); }), tabs['Button Log']);
+  ok('nor do keys reach the page', ![fresh, chaperones[1][4]].some(function (k) { return JSON.stringify(s.ctx.getDashboard()).includes(k); }));
+  s.user = 'someone@example.org';
+  ok('nobody else can press the buttons', ['sendLink', 'replaceKey', 'pauseGame', 'getBusMap'].every(function (f) { try { s.ctx[f]({}); return false; } catch (e) { return /only for its owner/.test(e.message); } }));
+  const same = ['Chaperone', 'Student', 'DCTrivia', 'Wordly', 'ArtsyIdler', 'ArtifactInvestigator', 'HMS2DC'].map(function (a) { return fs.readFileSync(path.join(REPO, a, 'Orders.js'), 'utf8'); });
+  ok('Orders.js is the same in every app', same.every(function (x) { return x === same[0]; }));
+  await p.close();
+}
+
 (async function () {
   const browser = await chromium.launch();
   const tabs = {
@@ -113,6 +243,9 @@ async function open(browser, s) {
   s.ctx.SpreadsheetApp.openById = function () { throw new Error('no'); };
   p = await open(browser, s);
   ok('an empty spreadsheet and a missing roster still open', /Trip Roster isn't loading/.test(await p.locator('main').innerText()));
+  await p.close();
+
+  await buttons(browser);
 
   await browser.close();
   console.log(bad ? bad + ' FAILED' : 'All passed');

@@ -31,6 +31,7 @@ function makeServer(app, tabs, props, others) {
             getValues: get,
             getValue: function () { return g()[r - 1][c - 1]; },
             setValue: function (v) { g()[r - 1][c - 1] = v; },
+            getFormula: function () { return ''; },
             getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
             setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
             setFontWeight: function () { return range; }
@@ -50,6 +51,7 @@ function makeServer(app, tabs, props, others) {
   const book = bookOf(tabs);
   const books = {};
   Object.keys(others || {}).forEach(function (id) { books[id] = bookOf(others[id]); });
+  const mail = [];
   const mem = new Map();
   const cache = {
     get: function (k) { return mem.has(k) ? mem.get(k) : null; },
@@ -59,14 +61,15 @@ function makeServer(app, tabs, props, others) {
     remove: function (k) { mem.delete(k); },
     removeAll: function (ks) { ks.forEach(function (k) { mem.delete(k); }); }
   };
-  const html = function (text) { const o = { getContent: function () { return text; }, setTitle: function () { return o; }, addMetaTag: function () { return o; } }; return o; };
+  const html = function (text) { const o = { getContent: function () { return text; }, setTitle: function () { return o; }, addMetaTag: function () { return o; }, setXFrameOptionsMode: function () { return o; } }; return o; };
   const ctx = vm.createContext({
     console: { log: function () {}, warn: function () {}, error: function () {} },
     SpreadsheetApp: { getActiveSpreadsheet: function () { return book; }, openById: function (id) { if (!books[id]) throw new Error('no such sheet'); return books[id]; }, flush: function () {} },
     CacheService: { getScriptCache: function () { return cache; } },
     LockService: { getScriptLock: function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {} }; } },
-    PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; } }; } },
-    HtmlService: { createHtmlOutput: html },
+    PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; }, getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = v; } }; } },
+    HtmlService: { createHtmlOutput: html, XFrameOptionsMode: { ALLOWALL: 1 } },
+    MailApp: { sendEmail: function (m) { mail.push(m); } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (t) { return { setMimeType: function () { return { text: t }; } }; } },
     Session: { getScriptTimeZone: function () { return 'America/New_York'; } },
     UrlFetchApp: { fetchAll: function () { throw new Error('no weather here'); } },
@@ -85,7 +88,7 @@ function makeServer(app, tabs, props, others) {
   fs.readdirSync(code).filter(function (f) { return f.endsWith('.js'); })
     .forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(code, f), 'utf8'), ctx); });
   return {
-    tabs: tabs, props: props, mem: mem, ctx: ctx, posts: [],
+    tabs: tabs, props: props, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     run: function (js) { return vm.runInContext(js, ctx); },
     post: function (body) { this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },
