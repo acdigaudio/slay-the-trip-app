@@ -332,7 +332,11 @@ function makeStudent() {
   await p.waitForTimeout(5500);
   await p.goto('chrome://crash').catch(function () {});
   await p.close();
-  p = await d.open(base + 'student/?k=' + ONE);
+  // Once, on GitHub, the browser never answered right after its crash. Open it again then, as a person would.
+  p = await d.open(base + 'student/?k=' + ONE, 10000).catch(function (e) {
+    console.log('note the browser was stuck after the crash, so the app is opened again: ' + e.message.split('\n')[0]);
+    return d.open(base + 'student/?k=' + ONE);
+  });
   await p.click('#nav-games');
   await openGame('Artsy');
   ok('they\'re still there after the phone stops the game', await inGame(function () { return state.totalClicks; }) === tapsBefore + 300);
