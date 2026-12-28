@@ -52,26 +52,6 @@ function setWordlyDiff(diff) {
         return styles[busNum] || { pill: fallbackPill, icon: fallbackIcon };
     }
 
-    function parseFuzzyTime(timeStr) {
-        if (!timeStr || timeStr === "TBD") return { start: 24, end: 24 };
-        const normalized = timeStr.toLowerCase().trim();
-        const periods = { 'morning': { start: 6, end: 11.99 }, 'afternoon': { start: 12, end: 17.99 }, 'noon': { start: 12, end: 12.99 }, 'midday': { start: 12, end: 12.99 }, 'evening': { start: 18, end: 20.99 }, 'night': { start: 21, end: 23.99 } };
-        for (const [period, range] of Object.entries(periods)) {
-            if (normalized.includes(period)) return range;
-        }
-        const timeMatch = normalized.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
-        if (timeMatch) {
-            let hours = parseInt(timeMatch[1], 10);
-            const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
-            const modifier = timeMatch[3];
-            if (modifier === 'pm' && hours < 12) hours += 12;
-            if (modifier === 'am' && hours === 12) hours = 0;
-            const exactTime = hours + (minutes / 60);
-            return { start: exactTime, end: exactTime + 1.5 };
-        }
-        return { start: 0, end: 24 };
-    }
-
     function safeStorageGet(key) { try { return localStorage.getItem(key); } catch(e) { return null; } }
     function safeStorageSet(key, val) { try { localStorage.setItem(key, val); } catch(e) { Health.note('Save on this phone', e); } }
     
@@ -371,6 +351,37 @@ function tickerWeather() {
 
 const TRIP_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'];
 
+function tripEvents() {
+    return TRIP_DAYS.flatMap((name, day) => ((cachedItinerary || {})[name] || []).map(ev => ({ day, time: ev.time, item: ev.event, bus: ev.bus, from: ev })));
+}
+
+// How many days into the trip today is: 0 on the first day, below 0 before it. null if there's no way to tell.
+// Demo Day, or a sheet with no Trip Start Date, goes by the day of the week.
+function dayOfTrip() {
+    const settings = studentData.settings || {};
+    if (!settings.demoDay && settings.tripStart) {
+        const [y, m, d] = settings.tripStart.split('-').map(Number), now = new Date();
+        return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
+    }
+    const day = !settings.demoDay && studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
+    return day === -1 ? null : day;
+}
+
+// 'past', 'now' or ''. shared/ticker.js decides when things end, so this matches the ticker and the chaperone app.
+function eventState(ev, day) {
+    const today = dayOfTrip();
+    if (today === null || day > today) return '';
+    if (day < today) return 'past';
+    // Another bus's event ends when that bus's next one starts.
+    const mine = String(studentData.bus || '').match(/\d+/), theirs = String(ev.bus || '').match(/\d+/g);
+    const bus = mine && (!theirs || theirs.includes(mine[0])) ? mine[0] : ev.bus;
+    const time = TripTicker.times(tripEvents(), day, bus).find(t => t.event.from === ev);
+    const now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+    return !time ? '' : hour >= time.end ? 'past' : hour >= time.start ? 'now' : '';
+}
+// Things end while the itinerary is on the screen.
+setInterval(() => { if (currentTab === 'itinerary' && cachedItinerary && !document.hidden) switchItineraryDay(currentItineraryDay); }, 30000);
+
 // Works out what to show right now. Runs each time around, so it follows the clock.
 function fillTicker() {
     const now = new Date();
@@ -380,9 +391,6 @@ function fillTicker() {
     let tripDay = null;
     if (settings.demoDay) tripDay = TRIP_DAYS.indexOf(getTripDay());
     else if (!settings.tripStart) tripDay = studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
-
-    const events = [];
-    TRIP_DAYS.forEach((name, day) => ((cachedItinerary || {})[name] || []).forEach(ev => events.push({ day: day, time: ev.time, item: ev.event, bus: ev.bus })));
 
     const boards = (tickerData && tickerData.leaderboards) || {};
     const scores = ['Trivia', 'Artsy', 'Artifact', 'Wordly_Easy', 'Wordly_Medium', 'Wordly_Hard'].map(game => ({
@@ -398,7 +406,7 @@ function fillTicker() {
         date: now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()),
         hour: now.getHours() + now.getMinutes() / 60,
         tripStart: settings.tripStart, tripDay: tripDay,
-        events: events, bus: studentData.bus, scores: scores,
+        events: tripEvents(), bus: studentData.bus, scores: scores,
         scoresNote: old ? 'as of ' + new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '',
         turn: tickerTurn++
     }).map(tickerSlide).filter(Boolean);
@@ -765,13 +773,6 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
         const cardTemplate = document.getElementById('tmpl-itin-card');
         const fragment = document.createDocumentFragment();
 
-        const now = new Date();
-        const currentFloatTime = now.getHours() + (now.getMinutes() / 60);
-        const realToday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][now.getDay()];
-        const demoDay = studentData.settings && studentData.settings.demoDay ? studentData.settings.demoDay.trim() : null;
-        const formattedDemoDay = demoDay ? demoDay.charAt(0).toUpperCase() + demoDay.slice(1).toLowerCase() : null;
-        const isActuallyToday = formattedDemoDay ? (day === formattedDemoDay) : (day === realToday);
-
         const styles = {
             orange: { border: 'border-orange-400', dot: 'bg-orange-500 ring-orange-200', text: 'text-orange-600', ring: 'ring-orange-300', badge: 'bg-orange-500' },
             indigo: { border: 'border-indigo-400', dot: 'bg-indigo-500 ring-indigo-200', text: 'text-indigo-600', ring: 'ring-indigo-300', badge: 'bg-indigo-500' },
@@ -821,16 +822,14 @@ const style = getBusStyle(busNum, "bg-indigo-50 border-indigo-200 text-indigo-80
                 }
             }
 
-            if (isActuallyToday && ev.time && ev.time !== "TBD") {
-                const timeRange = parseFuzzyTime(ev.time);
-                if (currentFloatTime > timeRange.end) {
-                    wrapper.classList.add('opacity-50', 'scale-[0.98]');
-                    card.classList.remove('bg-white'); card.classList.add('bg-slate-50/50');
-                } else if (currentFloatTime >= timeRange.start && currentFloatTime <= timeRange.end) {
-                    card.classList.add('ring-4', style.ring, 'shadow-md');
-                    const badge = clone.querySelector('.itin-now-badge');
-                    badge.classList.remove('hidden'); badge.classList.add(style.badge);
-                }
+            const state = eventState(ev, TRIP_DAYS.indexOf(day));
+            if (state === 'past') {
+                wrapper.classList.add('opacity-50', 'scale-[0.98]');
+                card.classList.remove('bg-white'); card.classList.add('bg-slate-50/50');
+            } else if (state === 'now') {
+                card.classList.add('ring-4', style.ring, 'shadow-md');
+                const badge = clone.querySelector('.itin-now-badge');
+                badge.classList.remove('hidden'); badge.classList.add(style.badge);
             }
 
             if (ev.notes) {

@@ -184,7 +184,7 @@
     return list;
   }
 
-  /** When each of a day's events starts and ends, for the chaperone app's Itinerary. Two that start together both last until the next one. */
+  /** When each of a day's events starts and ends, for the Itinerary in both apps. Two that start together both last until the next one. */
   function times(events, day, bus) {
     const list = schedule(events, day, bus);
     return list.map(function (e) {
