@@ -207,12 +207,14 @@ window.autoSaveGame = function() {
     });
     if (unlockedAny) { renderMilestones(); updateUI(); }
   }
-function saveGame() {
+// Often, so little is lost if the phone closes the game by itself. The drawing is big, so it goes once a minute, with saveGame.
+  function saveProgress() {
     // Include drawSettings in your local payload
     const saveData = { state: state, drawSettings: drawSettings, lastPlayed: Date.now() };
     try { localStorage.setItem('artsy-save-' + Play.key, JSON.stringify(saveData)); } catch(e) { Health.note('Save on this phone', e); }
-    saveArt();
   }
+
+  function saveGame() { saveProgress(); saveArt(); }
 
   function loadGame() {
     try {
@@ -267,6 +269,9 @@ function saveGame() {
   }
 
   setInterval(saveGame, 60000);
+  setInterval(() => { if (Play.isPlaying()) saveProgress(); }, 5000);
+  // A phone short on memory can wipe a canvas. Put the last saved drawing back.
+  document.getElementById('artCanvas').addEventListener('contextrestored', () => { clearCanvas(); loadArt(); });
   window.addEventListener('pagehide', saveGame);
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
@@ -337,6 +342,14 @@ function saveGame() {
       scoreDisplay.innerText = formatNumber(state.points);
       updateProgress();
       updateShop();
+  }
+
+  // Fast tapping lands several taps in one frame. The screen only needs updating once for all of them.
+  let updateWaiting = false;
+  function updateSoon() {
+    if (updateWaiting) return;
+    updateWaiting = true;
+    requestAnimationFrame(() => { updateWaiting = false; updateScoreUI(); checkMilestones(); });
   }
 
   function updateUI() {
@@ -529,7 +542,7 @@ if (!isDrag) {
           countMark();
           createBurst(e.clientX, e.clientY, juiceColor);
           spawnText(e.clientX, e.clientY, `+${formatNumber(effectiveClick)}`, juiceColor);
-          updateScoreUI(); checkMilestones();
+          updateSoon();
           lastSigX = null; lastSigY = null; // fresh stroke starting
       }
 

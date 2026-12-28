@@ -314,6 +314,31 @@ function makeStudent() {
   await f.locator('.play-result').waitFor();
   ok('a game keeps going when its script is down', /3 of 3/.test(await card()));
   S.Trivia.post = wentBack;
+  await closeGame();
+
+  // the phone stops the app in the middle of fast tapping
+  await openGame('Artsy');
+  await f.locator('.play-button').first().click();
+  const tapsBefore = await inGame(function () { return state.totalClicks; });
+  await inGame(async function () {
+    const paper = document.getElementById('flowerContainer');
+    const box = paper.getBoundingClientRect();
+    for (let i = 0; i < 300; i++) {
+      paper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: box.left + Math.random() * box.width, clientY: box.top + Math.random() * box.height }));
+      if (i % 5 === 0) await new Promise(function (go) { setTimeout(go, 10); });
+    }
+  });
+  ok('fast taps all count, and the score keeps up', await inGame(function () { return state.totalClicks; }) === tapsBefore + 300 && await until(function () { return inGame(function () { return document.getElementById('scoreDisplay').innerText === formatNumber(state.points); }); }, 2000));
+  await p.waitForTimeout(5500);
+  await p.goto('chrome://crash').catch(function () {});
+  await p.close();
+  p = await d.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  await openGame('Artsy');
+  ok('they\'re still there after the phone stops the game', await inGame(function () { return state.totalClicks; }) === tapsBefore + 300);
+  ok('and the dashboard hears about it', await until(function () { return S.Artsy.posts.some(function (b) { return /stopped by itself/.test(b); }); }, 5000));
+  await closeGame();
+  ok('but not after closing it normally', await p.evaluate(function () { return localStorage.getItem('open-Artsy') === null; }));
   await d.close();
 
   // ---------------------------------------------------------------- the scripts
