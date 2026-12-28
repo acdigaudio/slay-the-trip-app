@@ -32,6 +32,7 @@ function makeServer() {
   };
   const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' }, { STUDENTPORTAL: {
     Students: [['Student Name', 'Email', 'Bus #'], ['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']],
+    Settings: [['trip_active', 'TRUE'], ['demo day', 'monday']],
     Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title/Difficulty', 'Days Played', 'Name'],
       ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
       ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, ''], ['', '', '', '', '', '']]
@@ -105,6 +106,13 @@ function makeServer() {
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
   ok('only games with an address are listed', await p.locator('[data-act=game]').count() === 1);
   await p.click('[data-act=game]');
+  ok('games are closed before the trip', /first day of the trip, Tuesday, June 1/.test(await text(p, '#game-loading')));
+  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; // where the switch is
+  await p.close();
+  p = await c.open(home + '?k=' + PAT);
+  await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
+  await p.waitForFunction(function () { return !/June 1/.test(document.querySelector('[data-about]').textContent); }, null, { timeout: 5000 });
+  await p.click('[data-act=game]');
   await p.waitForTimeout(500);
   ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
   const gameKey = new URL(await p.getAttribute('#game-frame', 'src')).searchParams.get('k');
@@ -125,6 +133,7 @@ function makeServer() {
   const hosted = new URL(await p.evaluate(function () { return document.getElementById('game-frame').src; }));
   ok('once its script answers, the game opens from this site, still with the play key', /\/games\/trivia\/$/.test(hosted.pathname) && hosted.searchParams.get('k') === gameKey && asked.length > 0 && asked.every(function (k) { return k === gameKey; }), hosted.href);
   await p.close();
+  delete s.props.STUDENT_SHEET_ID; s.mem.delete('scores'); s.mem.delete('scores_busy');
 
   // ---- hotel wifi sign-in page, wrong links, removed people
   c.wait = 5000;
@@ -194,6 +203,7 @@ function makeServer() {
   s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL';
   const got = say(PAT).scores.games;
   ok('top players, chaperones included', got[0].game === 'Trivia' && got[0].players.join() === 'Test <b>One</b>,Pat Example,Test Two', got[0]);
+  ok('the games\' switch comes along', JSON.stringify(say(PAT).scores.trip) === '{"active":true,"demoDay":"Monday"}');
   ok('bus totals, students only', JSON.stringify(got[0].buses) === '[{"bus":"2","score":50},{"bus":"1","score":40}]', got[0].buses);
   ok('Wordly: most days first, and the lowest average bus', got[3].players.join() === 'Test <b>One</b>,Test Two' && got[3].buses[0].bus === '1', got[3]);
   ok('scores never include emails', !/@/.test(JSON.stringify(got)));

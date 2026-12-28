@@ -6,8 +6,6 @@ let mine = [];      // this player's scores: { day, date, score }
 let board = [];     // the top players: { user, totalScore }
 let today = '', questions = [], answers = [], at = 0, score = 0;
 
-// Before the trip and on the weekend, Monday's questions are for trying it out.
-const questionDay = () => days[Play.day()] ? Play.day() : 'Monday';
 const countRight = i => (days[i.args.day] || []).filter((q, n) => i.args.answers[n] === q.options[0]).length;
 const leaderboard = { text: 'Leaderboard', plain: true, go: showBoard };
 
@@ -22,7 +20,7 @@ Play.start({
   },
   screen() {
     const played = mine.find(s => s.date === Play.date());
-    const count = (days[questionDay()] || []).length;
+    const count = (days[Play.tripDay()] || []).length;
     return {
       note: played ? 'You\'re all set for today. Come back tomorrow for more!' : count ? '' : 'There\'s no trivia today. Check back tomorrow!',
       record: mine.map(s => [s.day, s.score + (Number(s.score) === 1 ? ' point' : ' points')]),
@@ -32,7 +30,7 @@ Play.start({
 });
 
 function startGame() {
-  today = questionDay();
+  today = Play.tripDay();
   questions = days[today].map(q => ({ question: q.question, right: q.options[0], options: shuffle(q.options), more: q.moreInfo }));
   answers = [];
   at = score = 0;

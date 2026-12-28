@@ -120,13 +120,20 @@ window.Games = (function () {
   // its own data, and a game hears about itself in every answer. The phone remembers, so a
   // paused game stays paused with no signal. Scores from before the pause still send.
   let paused = new Set();
+  let trip = null;
+  let skew = 0; // how far off this phone's clock is
   const pauseListeners = [];
-  const readPaused = async () => { paused = new Set(await kept('paused') || []); return paused; };
+  const readRules = async () => {
+    trip = await kept('trip') || null;
+    skew = await kept('skew') || 0;
+    paused = new Set(await kept('paused') || []);
+    return paused;
+  };
 
   /** list: every paused game, such as ['Wordly']. */
   async function setPaused(list) {
     if (!Array.isArray(list)) return; // an older script that doesn't say
-    const before = await readPaused();
+    const before = await readRules();
     if (list.length === before.size && list.every(id => before.has(id))) return;
     paused = new Set(list);
     await keep('paused', list);
@@ -134,9 +141,43 @@ window.Games = (function () {
     app.screen();
   }
   async function notePaused(id, on) {
-    const now = await readPaused();
+    const now = await readRules();
     if (now.has(id) !== on) await setPaused(Array.from(now).filter(g => g !== id).concat(on ? id : []));
   }
+
+  // ------------------------------------------------------------ closed outside the trip
+  // The games are open on the trip's dates, and on any day while trip_active is on in the
+  // student portal's Settings tab, for trying them out. The apps say when that is, and the
+  // phone remembers it, so a game also opens and closes on time with no signal.
+  /** info: { dates: ['2027-06-07', ...], active: trip_active, demoDay: 'Monday' or '' } */
+  async function setTrip(info) {
+    if (!info) return; // the app hasn't heard yet
+    await readRules();
+    if (JSON.stringify(info) === JSON.stringify(trip)) return;
+    trip = info;
+    await keep('trip', info);
+    pauseListeners.forEach(f => f());
+    app.screen();
+  }
+  const today = () => new Date(Date.now() + skew).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); // like 2027-06-07
+  const isTripDate = () => !!trip && trip.dates.includes(today());
+  const isClosed = () => !!trip && !trip.active && !isTripDate();
+  /** When the games open, for a closed one. */
+  function closedText() {
+    const first = trip && trip.dates[0];
+    if (!first) return 'Games open when the trip starts.';
+    if (today() > first) return 'The trip is over, so the games are closed. Thanks for playing!';
+    return 'Games open on the first day of the trip, ' + new Date(first + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + '.';
+  }
+  /** The day whose words and questions to use. On other days, for trying the games out: the demo day, or Monday. */
+  function tripDay() {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+    const real = new Date(Date.now() + skew).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long' });
+    if (!isTripDate() && trip && days.includes(trip.demoDay)) return trip.demoDay;
+    return days.includes(real) ? real : days[0];
+  }
+  /** What an app's list says under a game that can't be played now, or ''. */
+  const whyNot = id => paused.has(id) ? 'Paused for now. Check back later.' : isClosed() ? closedText() : '';
 
   // ------------------------------------------------------------ scores on their way to the sheet
   const listeners = [];
@@ -254,7 +295,7 @@ window.Games = (function () {
   async function look() {
     for (const id of Object.keys(FOLDERS)) if (app.servers[id] && await loaded(id, app.key)) app.ready.add(id);
     app.screens = await isSwReady();
-    await readPaused();
+    await readRules();
     app.screen();
   }
 
@@ -313,7 +354,7 @@ window.Games = (function () {
 
   /** One line for the Games screen. */
   async function statusLine() {
-    await readPaused(); // a game on this phone may have heard something newer
+    await readRules(); // a game on this phone may have heard something newer
     const all = Object.keys(FOLDERS).filter(id => app.servers[id]);
     if (!all.length) return '';
     const waiting = await countWaiting();
@@ -324,7 +365,7 @@ window.Games = (function () {
 
   return {
     start: start, prepare: prepare, hurry: hurry, address: address, statusLine: statusLine,
-    setPaused: setPaused, readPaused: readPaused, isPaused: id => paused.has(id),
+    setPaused: setPaused, setTrip: setTrip, readRules: readRules, isPaused: id => paused.has(id), isClosed: isClosed, closedText: closedText, whyNot: whyNot, tripDay: tripDay,
     // for the games
     loaded: loaded, refresh: refresh, post: post, add: add, recent: recent, send: send, kept: kept, saveScreens: saveScreens,
     stock: stock, saveStock: saveStock, stockUp: stockUp, hasPhoto: hasPhoto,
