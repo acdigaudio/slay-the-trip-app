@@ -112,6 +112,7 @@ function makeServer() {
   ok('a line above the games says when they open', await text(p, '#games-closed') === 'Games open on the first day of the trip, Tuesday, June 1.', await text(p, '#games-closed'));
   ok('and the game keeps its own description', /US history/.test(await text(p, '[data-about]')));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/chaperone-games-closed.png' });
+  ok('the bottom menu and the top bar stay on the Games screen', await p.locator('[data-act=nav][data-view=meds]').isVisible() && await p.locator('#btn-refresh').isVisible() && await p.evaluate(function () { return document.querySelector('#btn-eco').getBoundingClientRect().left < 60 && document.querySelector('#btn-refresh').getBoundingClientRect().right > innerWidth - 60; }));
   await p.click('[data-act=game]');
   ok('games are closed before the trip', /first day of the trip, Tuesday, June 1/.test(await text(p, '#game-loading')));
   s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; // where the switch is
@@ -131,7 +132,7 @@ function makeServer() {
   } };
   // Opening the Games screen asks again. The app may still be busy with the try that failed.
   for (let i = 0; i < 15 && !await helpers.gamesSaved(p, ['Trivia']); i++) {
-    await p.evaluate(function () { document.querySelector('[data-act=games-close]').click(); document.querySelector('[data-act=games-open]').click(); });
+    await p.evaluate(function () { document.querySelector('[data-act=games-close]').click(); document.querySelector('[data-act=nav][data-view=games], [data-act=games-open]').click(); });
     await p.waitForTimeout(1000);
   }
   await p.click('[data-act=game]');
@@ -235,6 +236,31 @@ function makeServer() {
   s.run('Date.now = realNow'); s.expire(); s.mem.delete('scores');
   await c.signal(true);
   await p.close();
+
+  // ---- the leaderboards
+  s.tabs.Chaperones[1][4] = '1'; s.mem.delete('scores'); s.mem.delete('boards');
+  p = await c.open(home + '?k=' + PAT);
+  await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
+  await p.click('[data-act=boards]');
+  await p.click('[data-act=board][data-v=Trivia]');
+  await p.locator('[data-scores] .font-extrabold', { hasText: 'Pat Example' }).waitFor({ timeout: 5000 }).catch(function () {});
+  const board = async function () { return (await text(p, '#boards [data-scores]')).replace(/\s+/g, ' '); };
+  ok('the leaderboards show players, chaperones too, with names as text', /1 Test <b>One<\/b> 1 40 pts 2 Pat Example 1 35 pts 3 Test Two 2 30 pts 4 Test Three/i.test(await board()), await board());
+  if (process.env.SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOTS + '/chaperone-boards.png' }); }
+  await p.click('[data-act=board][data-v=buses]');
+  ok('buses count students only', /1 bus 2 2 active players 50 total pts 2 bus 1 1 active player 40/i.test(await board()), await board());
+  await p.click('[data-act=board][data-v=Wordly]');
+  ok('Wordly has its own levels', /Easy Medium Hard/i.test(await board()) && /avg guesses/i.test(await board()), await board());
+  ok('no emails reach the phone', !/@example/.test(JSON.stringify(s.ctx.boards_())));
+  await p.close();
+  await c.signal(false);
+  p = await c.open(home + '?k=' + PAT);
+  await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
+  await p.click('[data-act=boards]');
+  await p.click('[data-act=board][data-v=Trivia]');
+  ok('with no signal it shows the last scores', /Pat Example/.test(await board()) && await p.locator('#toast', { hasText: 'last scores' }).waitFor({ timeout: 5000 }).then(function () { return true; }, function () { return false; }), await board());
+  await p.close();
+  await c.signal(true);
 
   // ---- the itinerary follows the clock
   const plans = s.tabs.Itinerary.slice();

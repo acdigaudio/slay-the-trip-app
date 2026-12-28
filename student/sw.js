@@ -12,7 +12,7 @@ const FILES = [
   'logo.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/icons.woff2'
 ];
-FILES.push('ticker.js', 'health.js', 'games.js'); // from the shared folder. The publish workflow puts copies here.
+FILES.push('ticker.js', 'health.js', 'games.js', 'portal.js'); // from the shared folder. The publish workflow puts copies here.
 const PREFIX = 'student-'; // the chaperone app shares this web address, so each cleans up only its own copies
 const CACHE = PREFIX + VERSION;
 

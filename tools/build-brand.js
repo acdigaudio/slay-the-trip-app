@@ -57,9 +57,9 @@ const swap = function (file, changes) {
     swap(at('index.html'), [
       [/(<title>).*?(<\/title>)/, name],
       [/(<meta name="apple-mobile-web-app-title" content=").*?(">)/, label],
-      [/(<h1 data-app-name[^>]*>).*?(<\/h1>)/, name],
-      [/(<h2 data-games-name[^>]*>).*?(<\/h2>)/, GAMES]
+      [/(<h1 data-app-name[^>]*>).*?(<\/h1>)/, name]
     ]);
+    swap(at('app.js'), [[/(const GAMES_NAME = ').*?(')/, GAMES]]);
     swap(at('manifest.webmanifest'), [
       [/("name": ").*?(")/, name],
       [/("short_name": ").*?(")/, label]

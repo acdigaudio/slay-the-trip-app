@@ -17,14 +17,8 @@
   const APP_VERSION = '5.0';
   const SERVER = String(window.PORTAL_SERVER || '').trim();
   // Each game's address comes from the script property with the same name. No address, not listed.
-  const GAMES = [
-    { id: 'Artsy', name: 'Artsy Idler', icon: 'palette', color: 'bg-indigo-100 text-indigo-600', about: 'Tap your way through art elements and design principles.' },
-    { id: 'Artifact', name: 'Artifact Investigator', icon: 'building-columns', color: 'bg-emerald-100 text-emerald-600', about: 'Match each historical treasure to its DC museum.' },
-    { id: 'Trivia', name: 'DC Trivia', icon: 'circle-question', color: 'bg-rose-100 text-rose-600', about: 'US history, DC and facts about Hanover.' },
-    { id: 'Wordly', name: 'Wordly', icon: 'spell-check', color: 'bg-amber-100 text-amber-600', about: 'Guess the secret word in three difficulties. New words each day.' },
-    { id: 'HMS2DC', name: 'The DC Trail', icon: 'bus', color: 'bg-sky-100 text-sky-600', about: 'Get the bus from Hanover to DC and back on a budget.' }
-  ];
-  const GAMES_NAME = document.getElementById('game-title').textContent; // before a game's own name replaces it
+  const GAMES = Portal.GAMES;
+  const GAMES_NAME = 'Monumental Games'; // set by tools/build-brand.js
   const PREFIX = 'dcportal4:';
   const TIMING = {
     live: 20000, liveEco: 60000,   // Meds and Room Checks screens
@@ -54,7 +48,7 @@
     live: { night: '', rooms: [], med: [], titles: [], titleV: '' }, liveV: '',
     outbox: [],  // taps not sent yet
     sent: [],    // taps the server saved that haven't come back in the live log yet
-    games: {}, play: '', scores: null, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
+    games: {}, play: '', scores: null, boards: null, support: '', saved: false, prefs: {}, rc: { present: dict(), type: '', value: '' },
     ix: null, fold: null, stopped: false,
     view: 'home', checksMode: 'headcount', roomFilter: '', roomPendingOnly: false, hcMissingOnly: false,
     medTab: 'due', medDate: '', medSlot: '', medPickAt: 0, itinDate: '', itinScope: 'mybus',
@@ -190,7 +184,7 @@
   function owner() { return S.cred ? S.cred.k : ''; }
   function saveData() { S.saved = store.set('data', { u: owner(), dataV: S.dataV, bundle: S.bundle }); }
   function saveLive() { store.set('live', { u: owner(), liveV: S.liveV, night: S.live.night, rooms: S.live.rooms, med: S.live.med, titles: S.live.titles, titleV: S.live.titleV, sent: S.sent }); }
-  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, play: S.play, scores: S.scores, support: S.support }); }
+  function saveMeta() { store.set('meta', { u: owner(), user: S.user, tz: S.tz, lastOk: S.lastOk, skew: S.skew, games: S.games, play: S.play, scores: S.scores, boards: S.boards, support: S.support }); }
   function savePrefs() { store.set('prefs', S.prefs); }
   function saveOutbox() {
     if (!store.set('outbox', { u: owner(), list: S.outbox })) {
@@ -209,7 +203,7 @@
     const rc = store.get('rc');
     if (own(rc)) S.rc = { present: dict(rc.present), type: rc.type || '', value: rc.value || '' };
     const meta = store.get('meta');
-    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.play = meta.play || ''; S.scores = meta.scores || null; S.support = meta.support || ''; saveGames(); }
+    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.play = meta.play || ''; S.scores = meta.scores || null; S.boards = meta.boards || null; S.support = meta.support || ''; saveGames(); }
     const data = store.get('data');
     if (own(data) && data.bundle) { S.bundle = data.bundle; S.dataV = data.dataV || ''; S.saved = true; }
     const live = store.get('live');
@@ -282,6 +276,7 @@
       titleV: S.live.titleV || '',
       outbox: batch
     };
+    if (opts.boards) req.boards = true;
     const spot = Share.spot;
     if (Share.off) req.spotOff = true;
     else if (spot) req.spot = spot;
@@ -298,10 +293,12 @@
       else { Sync.fails = 0; Sync.why = ''; }
       if (wantData) Sync.lastData = Date.now();
       if (opts.force) toast('Up to date', 'ok');
+      if (opts.boards) boardsCame(!!res.boards);
       flushOrphan();
     }).catch(function (err) {
       Sync.fails++;
       Sync.why = 'net';
+      if (opts.boards) boardsCame(false);
       if (window.console) console.warn('Sync failed: ' + (err && err.message || err));
       if (opts.force) toast(navigator.onLine === false ? 'No signal. Showing what\'s saved on this phone.' : 'Couldn\'t reach the server. It will keep trying.', 'warn');
       if (!S.bundle) splashError();
@@ -324,6 +321,7 @@
     S.user = res.user;
     if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; saveGames().then(function () { return Games.setPaused(res.paused); }).then(Games.prepare); }
     if (res.scores) S.scores = res.scores;
+    if (res.boards) S.boards = res.boards;
     S.lastOk = nowMs();
 
     const accepted = dict();
@@ -656,7 +654,7 @@
   // ------------------------------------------------------------ views
   const RENDER = {
     home: renderHome, roster: renderRoster, itinerary: renderItin,
-    contacts: renderContacts, meds: renderMeds, checks: renderChecks
+    contacts: renderContacts, meds: renderMeds, checks: renderChecks, games: renderGames
   };
   function render(v) {
     if (!S.bundle || !S.ix) return;
@@ -1639,33 +1637,54 @@
 
   // ---- GAMES (each game looks up the chaperone's key)
   const Game = { id: '', timer: 0 };
+  // The games screen and the leaderboards are drawn by shared/portal.js, the same as in the student app.
+  const PARTS = {
+    icon: ic,
+    play: function (g) { return 'data-act="game" data-game="' + g.id + '"'; },
+    set: function (what, value) { return 'data-act="board" data-what="' + what + '" data-v="' + value + '"'; }
+  };
   function openGames() {
-    $('games').classList.remove('hidden');
-    $('games').classList.add('flex');
-    document.body.classList.add('overflow-hidden');
-    showGameList();
+    showView('games');
     Games.hurry();
   }
+  function renderGames() {
+    const show = function (id) { return !!(S.play && S.games[id]); };
+    const el = $('view-games');
+    const ids = GAMES.map(function (g) { return show(g.id); }).join();
+    if (el.getAttribute('data-shown') !== ids) { // it may be drawn again while someone is reading it
+      el.innerHTML = Portal.heading(PARTS, GAMES_NAME, 'data-act="boards"') + (GAMES.some(function (g) { return show(g.id); }) ? Portal.list(PARTS, show) : empty('No games are set up yet.', 'sports_esports'));
+      el.setAttribute('data-shown', ids);
+    }
+    Portal.note();
+  }
+
+  // ---- LEADERBOARDS
+  const board = { game: 'Artsy', level: 'Easy', by: 'people' };
+  function openBoards() {
+    openSheet(sheetHead('<span class="inline-flex items-center gap-2">' + ic('trophy', 'text-amber-500 text-3xl') + ' Leaderboards</span>') + '<div id="boards" class="p-5 pb-10"></div>');
+    drawBoards('Loading the scores…');
+    syncNow({ boards: true });
+  }
+  function drawBoards(message) {
+    const el = $('boards');
+    if (el) Portal.drawBoards(el, Portal.boards(PARTS, S.boards, board, message));
+  }
+  /** After asking the server for them. */
+  function boardsCame(ok) {
+    if (!$('boards') || $('sheet').classList.contains('hidden')) return;
+    drawBoards('Couldn\'t load the scores. Check your signal and try again.');
+    if (!ok && S.boards) toast('No signal. These are the last scores this phone saw.', 'warn');
+  }
   /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
-  function saveGames() { return Games.start(S.play ? S.games : {}, S.play, showGamesNote).then(function () { return Games.setTrip(tripDates()); }); }
+  function saveGames() { return Games.start(S.play ? S.games : {}, S.play, Portal.note).then(function () { return Games.setTrip(tripDates()); }); }
   /** When the games are open. The switch and the demo day are in the student portal's Settings tab, and come with the scores. */
   function tripDates() {
     const set = S.scores && S.scores.trip || {};
     return S.bundle && { dates: S.bundle.trip.dates, active: set.active === true, demoDay: set.demoDay || '' };
   }
-  function showGamesNote() {
-    const note = $('games-note');
-    if (note) Games.statusLine().then(function (text) {
-      note.textContent = text;
-      $('games-closed').textContent = Games.isClosed() ? Games.closedText() : '';
-      GAMES.forEach(function (g) {
-        const about = document.querySelector('[data-game="' + g.id + '"] [data-about]');
-        if (about) about.textContent = !Games.isClosed() && Games.whyNot(g.id) || g.about; // paused
-      });
-    });
-  }
   function closeGames() {
     stopGame();
+    Portal.note();
     $('games').classList.add('hidden');
     $('games').classList.remove('flex');
     document.body.classList.remove('overflow-hidden');
@@ -1675,29 +1694,14 @@
     clearTimeout(Game.timer);
     $('game-frame').src = 'about:blank';
   }
-  function showGameList() {
-    stopGame();
-    $('game-title').textContent = GAMES_NAME;
-    $('games-back').classList.add('hidden');
-    $('game-stage').classList.add('hidden');
-    $('game-list').classList.remove('hidden');
-    const list = GAMES.filter(function (g) { return S.play && S.games[g.id]; });
-    $('game-list').innerHTML = '<div class="max-w-2xl mx-auto flex flex-col gap-3"><p id="games-closed" role="status" class="py-1 text-center text-base font-bold text-gray-700 empty:hidden"></p>' + (list.length ? list.map(function (g) {
-      return '<button data-act="game" data-game="' + g.id + '" class="w-full text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center gap-4 active:scale-[0.99] transition-transform">' +
-        '<span class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-2xl ' + g.color + '">' + ic(g.icon) + '</span>' +
-        '<span class="flex-1 min-w-0"><span class="block font-extrabold text-gray-900 text-base leading-tight">' + g.name + '</span><span data-about class="block text-sm font-medium text-gray-500 mt-0.5 leading-snug">' + g.about + '</span></span>' +
-        '<span class="text-sm text-gray-300">' + ic('chevron-right') + '</span></button>';
-    }).join('') : empty('No games are set up yet.', 'gamepad')) + '<p id="games-note" role="status" class="text-center text-sm font-medium text-gray-500 empty:hidden"></p></div>';
-    showGamesNote();
-  }
   function loadGame(id, again) {
     const g = GAMES.filter(function (x) { return x.id === id; })[0];
     if (!g || !S.games[id] || !S.play) return;
     Game.id = id;
     $('game-title').textContent = g.name;
-    $('games-back').classList.remove('hidden');
-    $('game-list').classList.add('hidden');
-    $('game-stage').classList.remove('hidden');
+    $('games').classList.remove('hidden');
+    $('games').classList.add('flex');
+    document.body.classList.add('overflow-hidden');
     clearTimeout(Game.timer);
     const saved = Games.address(id);
     if (!saved && Games.whyNot(id)) { gameMessage(Games.whyNot(id), false); return; } // the old page doesn't know
@@ -1710,7 +1714,7 @@
   }
   function gameMessage(text, retry) {
     $('game-loading').classList.remove('hidden');
-    $('game-loading').innerHTML = '<span class="text-4xl text-blue-500">' + (retry ? ic('triangle-exclamation', 'text-amber-500') : ic('rotate-right', 'spin')) + '</span><p class="text-gray-600 font-bold text-base">' + text + '</p>' +
+    $('game-loading').innerHTML = '<span class="text-4xl text-blue-500">' + (retry ? ic('triangle-exclamation', 'text-amber-500') : ic('sync', 'spin')) + '</span><p class="text-gray-600 font-bold text-base">' + text + '</p>' +
       (retry ? '<button data-act="game-retry" class="bg-blue-600 text-white font-bold px-5 py-3 rounded-2xl active:bg-blue-700">Try again</button>' : '');
   }
   /** The frame also "loads" when it's cleared, so only count it while a game is open. */
@@ -1771,7 +1775,7 @@
   function applyEco() {
     const on = !!S.prefs.eco;
     document.body.classList.toggle('eco', on);
-    $('btn-eco').className = 'p-3 rounded-full transition-colors text-2xl ' + (on ? 'text-green-600 bg-green-50' : 'text-slate-300');
+    $('btn-eco').className = 'text-2xl p-2.5 rounded-full transition-colors flex items-center justify-center ' + (on ? 'text-emerald-600 bg-emerald-50' : 'text-slate-500');
   }
 
   // ---- APP INFO, DATA CHECK, SIGN OUT
@@ -1946,7 +1950,8 @@
     'data-check': openDataCheck,
     'games-open': openGames,
     'games-close': closeGames,
-    'games-back': showGameList,
+    boards: openBoards,
+    board: function (el) { board[el.getAttribute('data-what')] = el.getAttribute('data-v'); drawBoards('Loading the scores…'); },
     'game-retry': function () { loadGame(Game.id, true); },
     game: function (el) { loadGame(el.getAttribute('data-game')); }
   };

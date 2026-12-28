@@ -86,8 +86,9 @@ function makeServer(props) {
   ok('a game not on the phone yet says it needs a signal', /needs a signal the first time/.test(await text(p, '#toast-container')) && !await p.locator('#game-overlay').isVisible());
   await p.click('[data-do=openLeaderboardDrawer]');
   await p.waitForTimeout(400);
-  await p.click('#chip-Trivia');
-  ok('leaderboards show the last scores', /Test <b>Two<\/b>/.test(await text(p, '#drawer-lb-list')), await text(p, '#drawer-lb-list'));
+  await p.click('[data-do=setBoard][data-arg2=Trivia]');
+  ok('leaderboards show the last scores', /Test <b>Two<\/b>/.test(await text(p, '#drawer-boards')), await text(p, '#drawer-boards'));
+  await p.waitForTimeout(200); await shot(p, 'boards');
   await p.close();
   p = await c.open(home);
   ok('the bare address works too, and gets the key back for the Home Screen', await text(p, '#display-name') === 'Test Student One' && p.url().endsWith('?k=' + ONE));

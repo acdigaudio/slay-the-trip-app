@@ -12,6 +12,7 @@
  * data-arg / data-arg2 for its inputs.
  */
     const SERVER = String(window.PORTAL_SERVER || '').trim();
+    const GAMES_NAME = 'Monumental Games'; // set by tools/build-brand.js
     const DATA_VERSION = 'v24'; // change this if the shape of the saved data changes
     let injectedKey = '';
     let studentData = {};
@@ -28,12 +29,7 @@
     let tickerTimer;
     let tickerData = null; // the last weather and scores this phone got
     let tickerTurn = 0;    // times around, so each one has a different fact and game
-let currentWordlyDifficulty = 'Easy';
 
-function setWordlyDiff(diff) {
-    currentWordlyDifficulty = diff;
-    renderDrawerLeaderboard();
-}
     let batterySaverEnabled = safeStorageGet('hms_battery_saver') === 'true';
 
     function escapeHTML(str) {
@@ -42,14 +38,9 @@ function setWordlyDiff(diff) {
 
 // Central bus → color mapping. Buses 1/2/3 always get the same colors;
     // callers can override the "unknown bus" fallback for their context.
-    function getBusStyle(busNum, fallbackPill = "bg-slate-50 border-slate-200 text-slate-600", fallbackIcon = "text-slate-400") {
-        const styles = {
-            "1": { pill: "bg-yellow-50 border-yellow-300 text-yellow-800", icon: "text-yellow-600" },
-            "2": { pill: "bg-blue-50 border-blue-200 text-blue-800", icon: "text-blue-500" },
-            "3": { pill: "bg-orange-50 border-orange-200 text-orange-800", icon: "text-orange-500" },
-            "4": { pill: "bg-green-50 border-green-200 text-green-800", icon: "text-green-500" }
-        };
-        return styles[busNum] || { pill: fallbackPill, icon: fallbackIcon };
+    function getBusStyle(busNum, fallbackPill, fallbackIcon) {
+        const look = Portal.busLook(busNum);
+        return /\d/.test(busNum) && look !== Portal.busLook('') ? look : { pill: fallbackPill, icon: fallbackIcon };
     }
 
     function safeStorageGet(key) { try { return localStorage.getItem(key); } catch(e) { return null; } }
@@ -137,7 +128,7 @@ function setWordlyDiff(diff) {
         if (localStudentData) {
             try { cachedItinerary = JSON.parse(safeStorageGet('hms_itinerary')); } catch(e) {}
             try { games = JSON.parse(safeStorageGet('hms_games')) || {}; } catch(e) {}
-            Games.start(games, injectedKey, showGamesNote).then(() => Games.setTrip(tripDates(studentData && studentData.settings)));
+            Games.start(games, injectedKey, Portal.note).then(() => Games.setTrip(tripDates(studentData && studentData.settings)));
             try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); Health.note('Open the saved data', e); }
             try {
                 const ticker = JSON.parse(safeStorageGet('hms_ticker'));
@@ -187,7 +178,7 @@ function setWordlyDiff(diff) {
             safeStorageSet('hms_ticker', JSON.stringify(payload.ticker));
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
-            Games.start(games, injectedKey, showGamesNote).then(() => Games.setTrip(tripDates(payload.student.settings))).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
+            Games.start(games, injectedKey, Portal.note).then(() => Games.setTrip(tripDates(payload.student.settings))).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
             showOfflineBadge(false);
             const shownBefore = JSON.stringify([studentData && studentData.bus, cachedItinerary]);
             cachedItinerary = payload.itinerary;
@@ -249,16 +240,14 @@ function setWordlyDiff(diff) {
 
     function applyBatterySaverState(isInit = false) {
         const btn = document.getElementById('battery-saver-btn');
+        ['text-emerald-600', 'bg-emerald-50'].forEach(c => btn.classList.toggle(c, batterySaverEnabled));
+        btn.classList.toggle('text-slate-500', !batterySaverEnabled);
         if (batterySaverEnabled) {
-            btn.classList.add('text-emerald-400', 'bg-emerald-900/40');
-            btn.classList.remove('text-slate-400', 'hover:bg-slate-800');
             document.body.classList.add('battery-saver-active');
             clearTimeout(tickerTimer);
             document.getElementById('ticker-widget').classList.add('hidden');
             if (!isInit) showToast("Power Saver ON: Animations paused.", "success");
         } else {
-            btn.classList.remove('text-emerald-400', 'bg-emerald-900/40');
-            btn.classList.add('text-slate-400', 'hover:bg-slate-800');
             document.body.classList.remove('battery-saver-active');
             buildTickerSlides(tickerData);
             if (!isInit) showToast("Power Saver OFF: Animations are back.", "success");
@@ -272,12 +261,12 @@ function setWordlyDiff(diff) {
         if (offline.stale && currentTab === 'home' && !isBusy()) { location.reload(); return; }
         offline.opened = Date.now();
         checkForUpdate(true);
-        if(icon) icon.classList.add('animate-spin', 'text-emerald-400');
-        if(btn) { btn.disabled = true; btn.classList.add('opacity-50', 'cursor-not-allowed'); btn.classList.remove('hover:bg-slate-800'); }
+        if(icon) icon.classList.add('animate-spin');
+        if(btn) { btn.disabled = true; }
         loadPortalData(ok => {
             showToast(ok ? "You're up to date!" : "Couldn't refresh. Check your signal and try again.", ok ? "success" : "error");
-            if(icon) icon.classList.remove('animate-spin', 'text-emerald-400'); 
-            if(btn) { btn.disabled = false; btn.classList.remove('opacity-50', 'cursor-not-allowed'); btn.classList.add('hover:bg-slate-800'); }
+            if(icon) icon.classList.remove('animate-spin'); 
+            if(btn) { btn.disabled = false; }
         }, true);
     }
 
@@ -864,18 +853,13 @@ function tripDates(settings) {
     return { dates, active: settings.tripActive !== false, demoDay: demo.charAt(0).toUpperCase() + demo.slice(1).toLowerCase() };
 }
 
-// The games are saved on the phone by shared/games.js.
-function showGamesNote() {
-    Games.statusLine().then(text => {
-        document.getElementById('games-note').textContent = text;
-        document.getElementById('games-closed').textContent = Games.isClosed() ? Games.closedText() : '';
-        document.querySelectorAll('[data-do=launchGame]').forEach(button => {
-            const about = button.querySelector('[data-about]');
-            if (!about.dataset.text) about.dataset.text = about.textContent;
-            about.textContent = !Games.isClosed() && Games.whyNot(button.dataset.arg2) || about.dataset.text; // paused
-        });
-    });
-}
+// The games screen and the leaderboards are drawn by shared/portal.js, the same as in the chaperone app.
+const PORTAL_PARTS = {
+    icon: (name, look) => `<span class="material-symbols-outlined ${look}">${name}</span>`,
+    play: g => `data-do="launchGame" data-arg="${g.name}" data-arg2="${g.id}"`,
+    set: (what, value) => `data-do="setBoard" data-arg="${what}" data-arg2="${value}"`
+};
+document.getElementById('tab-games').innerHTML = Portal.heading(PORTAL_PARTS, GAMES_NAME, 'data-do="openLeaderboardDrawer"') + Portal.list(PORTAL_PARTS, () => true);
 
 function launchGame(title, name) {
     const baseUrl = games[name] || '';
@@ -915,20 +899,16 @@ function closeGame() {
     setTimeout(() => {
         overlay.classList.add('hidden');
         document.getElementById('game-frame').src = "about:blank"; // Nuke the src to save memory
-        showGamesNote();
+        Portal.note();
     }, 300);
 }
 
-let currentDrawerGame = 'Artsy';
 let globalLeaderboardCache = null;
-let currentLbView = 'individuals'; // 'individuals' or 'buses'
-
-function switchLbView(view) {
-    currentLbView = view;
-    renderDrawerLeaderboard();
+const board = { game: 'Artsy', level: 'Easy', by: 'people' };
+function setBoard(what, value) { board[what] = value; drawBoards(); }
+function drawBoards(message) {
+    Portal.drawBoards(document.getElementById('drawer-boards'), Portal.boards(PORTAL_PARTS, globalLeaderboardCache, board, message || 'Loading the scores…'));
 }
-
-
 
 function openLeaderboardDrawer() {
     const drawer = document.getElementById('leaderboard-drawer');
@@ -940,13 +920,13 @@ function openLeaderboardDrawer() {
     }, 10);
 
     // Fetch fresh data asynchronously whenever drawer opens
-    renderDrawerLeaderboard(); // the last scores this phone saw, if any
+    drawBoards(); // the last scores this phone saw, if any
     callServer('leaderboards').then(data => {
         globalLeaderboardCache = data;
-        renderDrawerLeaderboard();
+        drawBoards();
     }).catch(() => {
         if (globalLeaderboardCache) { showToast("No signal. These are the last scores this phone saw.", "error"); return; }
-        document.getElementById('drawer-lb-list').innerHTML = `<p class="text-center text-slate-400 py-4 text-sm font-medium">Failed to load scores. Check cell service!</p>`;
+        drawBoards('Failed to load scores. Check cell service!');
     });
 }
 
@@ -958,177 +938,10 @@ function closeLeaderboardDrawer() {
     }, 300);
 }
 
-function switchDrawerGame(gameKey) {
-    currentDrawerGame = gameKey;
-    
-    // Reset all chips
-    document.querySelectorAll('.game-chip').forEach(btn => {
-        btn.className = "game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600";
-    });
-    
-    // Highlight selected chip
-    const activeBtn = document.getElementById(`chip-${gameKey}`);
-    let activeClass = "bg-indigo-600 text-white shadow-sm";
-    if (gameKey === 'Artifact') activeClass = "bg-emerald-600 text-white shadow-sm";
-    if (gameKey === 'Trivia') activeClass = "bg-rose-600 text-white shadow-sm";
-    if (gameKey.includes('Wordly')) activeClass = "bg-amber-600 text-white shadow-sm";
-    
-    activeBtn.className = `game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider ${activeClass}`;
-    
-    renderDrawerLeaderboard();
-}
-
-// Helper function to format large numbers (k, M, B, T)
-function formatAbbreviatedNumber(num) {
-    if (num >= 1e12) return (num / 1e12).toFixed(1).replace(/\.0$/, '') + 'T';
-    if (num >= 1e9) return (num / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
-    if (num >= 1e6) return (num / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-    if (num >= 1e3) return (num / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
-    return num.toString();
-}
-
-function renderDrawerLeaderboard() {
-    if (!globalLeaderboardCache) return;
-    
-    const listContainer = document.getElementById('drawer-lb-list');
-    
-    let boardData = [];
-    let subNavHtml = '';
-
-    // 1. Wordly Sub-navigation logic
-    if (currentDrawerGame === 'Wordly') {
-        boardData = globalLeaderboardCache['Wordly_' + currentWordlyDifficulty] || [];
-        subNavHtml = `
-        <div class="flex justify-center gap-2 mb-3">
-            <button data-do="setWordlyDiff" data-arg="Easy" class="px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${currentWordlyDifficulty === 'Easy' ? 'bg-green-100 text-green-700 border border-green-300 shadow-sm' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}">Easy</button>
-            <button data-do="setWordlyDiff" data-arg="Medium" class="px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${currentWordlyDifficulty === 'Medium' ? 'bg-amber-100 text-amber-700 border border-amber-300 shadow-sm' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}">Medium</button>
-            <button data-do="setWordlyDiff" data-arg="Hard" class="px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${currentWordlyDifficulty === 'Hard' ? 'bg-red-100 text-red-700 border border-red-300 shadow-sm' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}">Hard</button>
-        </div>
-        `;
-    } else {
-        boardData = globalLeaderboardCache[currentDrawerGame] || [];
-    }
-
-    // 2. Add the Individual vs. Bus Toggle UI
-    subNavHtml += `
-    <div class="flex bg-slate-100 p-1 rounded-xl w-full max-w-[200px] mx-auto mb-4 border border-slate-200/60">
-        <button data-do="switchLbView" data-arg="individuals" class="flex-1 py-1.5 text-[11px] font-extrabold rounded-lg transition-all uppercase tracking-wider ${currentLbView === 'individuals' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'}">Students</button>
-        <button data-do="switchLbView" data-arg="buses" class="flex-1 py-1.5 text-[11px] font-extrabold rounded-lg transition-all uppercase tracking-wider ${currentLbView === 'buses' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'}">Buses</button>
-    </div>
-    `;
-
-    if (boardData.length === 0 && currentLbView === 'individuals') {
-        listContainer.innerHTML = subNavHtml + '<p class="text-center text-slate-400 py-4 text-sm font-medium">No scores yet!</p>';
-        return;
-    }
-
-    let listHtml = '';
-
-
-    if (currentLbView === 'buses') {
-        const busKey = currentDrawerGame === 'Wordly'
-            ? ('Wordly_' + currentWordlyDifficulty + '_Buses')
-            : (currentDrawerGame + '_Buses');
-        const busList = globalLeaderboardCache[busKey] || [];
-
-        if (busList.length === 0) {
-            listContainer.innerHTML = subNavHtml + '<p class="text-center text-slate-400 py-4 text-sm font-medium">No scores yet!</p>';
-            return;
-        }
-
-        const isWordly = currentDrawerGame === 'Wordly';
-
-        listHtml = busList.map((b, index) => {
-            let rankClass = index === 0 ? "bg-amber-100 text-amber-600 border-amber-300 shadow-sm" : "bg-slate-100 text-slate-500 border-slate-200";
-            
-            const busMatch = b.bus.toString().match(/\d+/);
-            const busNum = busMatch ? busMatch[0] : "default";
-
-const style = getBusStyle(busNum);
-            let busPillClass = style.pill;
-            let busIconColor = style.icon;
-
-            let scoreLabel = isWordly ? "avg guesses" : "total pts";
-            let rawVal = isWordly ? b.score : b.total;
-            let displayScore = currentDrawerGame === 'Artsy' ? '$' + formatAbbreviatedNumber(rawVal) : rawVal;
-            let playerCountLabel = isWordly ? (b.days + ' player-days') : (b.count + ' active players');
-
-            return `
-            <div class="flex items-center justify-between bg-white border border-slate-100 p-4 rounded-2xl shadow-sm mb-2">
-                <div class="flex items-center gap-4">
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm border ${rankClass} shrink-0">${index + 1}</div>
-                    <div>
-                        <span class="${busPillClass} text-[11px] font-extrabold px-2.5 py-1 rounded-lg flex items-center gap-1 uppercase tracking-wider border shadow-sm">
-                            <span class="material-symbols-outlined text-[14px] ${busIconColor}">directions_bus</span> Bus ${escapeHTML(b.bus)}
-                        </span>
-                        <div class="text-[10px] text-slate-400 font-semibold mt-1 ml-1">${playerCountLabel}</div>
-                    </div>
-                </div>
-                <div class="shrink-0 text-right">
-                    <span class="font-black text-lg text-slate-800 block leading-none">${displayScore}</span>
-                    <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">${scoreLabel}</span>
-                </div>
-            </div>`;
-        }).join('');
-    } 
-
-    else {
-        listHtml = boardData.map((s, index) => {
-            let rankClass = "bg-slate-100 text-slate-500 border-slate-200";
-            if (index === 0) rankClass = "bg-amber-100 text-amber-600 border-amber-300 shadow-sm";
-            else if (index === 1) rankClass = "bg-slate-200 text-slate-700 border-slate-300 shadow-sm"; 
-            else if (index === 2) rankClass = "bg-orange-100 text-orange-700 border-orange-300 shadow-sm"; 
-            
-            let displayScore = s.score;
-            let scoreLabel = "pts";
-            let playsContextHtml = ""; 
-            
-            if (currentDrawerGame === 'Artsy') { 
-                displayScore = '$' + formatAbbreviatedNumber(s.score); 
-                scoreLabel = ""; 
-            } else if (currentDrawerGame === 'Wordly') { 
-                scoreLabel = "total guesses"; 
-                
-                let playsCount = s.days || 1; 
-                playsContextHtml = `<div class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider text-right">${playsCount} Day${playsCount !== 1 ? 's' : ''}</div>`;
-            }
-            
-            let titleHtml = s.studentTitle ? `<div class="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[12px]">stars</span> <span${isEmojiTitle(s.studentTitle) ? ' style="font-size:16px"' : ''}>${escapeHTML(s.studentTitle)}</span></div>` : '';
-
-            const busMatch = s.bus ? s.bus.toString().trim().match(/\d+/) : null;
-            const busNum = busMatch ? busMatch[0] : "default";
-
-let busPillClass = getBusStyle(busNum).pill;
-            return `
-            <div class="flex items-center justify-between bg-white border border-slate-100 p-3 rounded-2xl shadow-sm mb-2">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm border ${rankClass} shrink-0">${index + 1}</div>
-                    <div class="flex flex-col min-w-0">
-                        <div class="flex items-center gap-2">
-                            <span class="font-extrabold text-slate-800 text-sm truncate">${escapeHTML(s.name)}</span>
-                            <span class="${busPillClass} text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 uppercase shrink-0 border">
-                                <span class="material-symbols-outlined text-[11px]">directions_bus</span> ${escapeHTML(s.bus)}
-                            </span>
-                        </div>
-                        ${titleHtml}
-                    </div>
-                </div>
-                <div class="shrink-0 ml-2 flex flex-col items-end justify-center">
-                    <span class="font-extrabold px-2.5 py-1 rounded-lg text-xs border bg-slate-50 border-slate-200 text-slate-700 whitespace-nowrap shadow-sm">
-                        ${displayScore} ${scoreLabel}
-                    </span>
-                    ${playsContextHtml}
-                </div>
-            </div>`;
-        }).join('');
-    }
-    listContainer.innerHTML = subNavHtml + listHtml;
-}
-
 /* ==========================================
  * TAPS
  * ========================================== */
-const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setTitleType, setWordlyDiff, switchDrawerGame, switchItineraryDay, switchLbView, switchTab, toggleBatterySaver, toggleItineraryView };
+const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setBoard, setTitleType, switchItineraryDay, switchTab, toggleBatterySaver, toggleItineraryView };
 function reloadPage() { location.reload(); }
 
 document.addEventListener('click', e => {

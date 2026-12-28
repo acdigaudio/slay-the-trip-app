@@ -415,7 +415,7 @@ function makeStudent() {
   await reopen();
   const closed = function () { return p.locator('#games-closed').innerText(); };
   ok('before the trip, a line above the games says when they open', await until(saved) && await closed() === 'Games open on the first day of the trip, Monday, June 7.', await closed());
-  ok('and each game keeps its own description', /An Idle Tapper/.test(await tile('Artsy')), await tile('Artsy'));
+  ok('and each game keeps its own description', /Tap your way through art/.test(await tile('Artsy')), await tile('Artsy'));
   await shot(p, 'student-closed');
   await g.signal(false);
   await reopen();
