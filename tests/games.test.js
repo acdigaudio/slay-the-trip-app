@@ -445,6 +445,48 @@ function makeStudent() {
   ok('Artsy Idler stops where it is when the switch goes off', await until(async function () { return await f.locator('.play-closed').count() === 1; }, 3000));
   await g.close();
 
+  // ---------------------------------------------------------------- a busy breakfast
+  const busy = await newPhone();
+  await busy.addInitScript(function () { Math.random = function () { return 0; }; }); // the shortest waits
+  let turnedAway = 0;
+  ['Trivia', 'Wordly', 'Artifact'].forEach(function (id) {
+    const real = S[id];
+    let first = true;
+    // Artifact answers the first time, and is turned away when asked for artifacts
+    busy.servers[url(id)] = { post: function (body) {
+      if (first && (id !== 'Artifact' || /"fn":"artifacts"/.test(body))) { first = false; turnedAway++; return '<h1>Too many scripts</h1>'; }
+      return real.post(body);
+    } };
+  });
+  p = await busy.open(base + 'student/?k=' + ONE);
+  ok('games that Google turned away are saved a little later', await until(function () { return helpers.gamesSaved(p, ['Artsy', 'Artifact', 'Trivia', 'Wordly', 'HMS2DC']); }, 40000) && turnedAway === 3, turnedAway);
+  ok('and so are the artifacts', await until(function () { return p.evaluate(async function (k) { return (await Games.stock(k)).fresh.length >= 30; }, ONE); }, 40000));
+  await busy.close();
+
+  const A = S.Artifact;
+  const sets = function () { return Array.from(A.mem.keys()).filter(function (k) { return /^artifactset_/.test(k); }); };
+  sets().forEach(function (k) { A.mem.delete(k); });
+  A.mem.set('artifacts_picking', '1');
+  siAsks = 0;
+  const early = A.ask(ONE, 'artifacts');
+  ok('while one phone picks the first artifacts, the others are asked to come back', early.ok === false && /still being picked/.test(early.msg) && siAsks === 0, early);
+  A.mem.delete('artifacts_picking');
+  ok('one phone picks a set', A.ask(ONE, 'artifacts').data.length >= 40 && siAsks > 0 && !A.mem.has('artifacts_picking'));
+  A.mem.set('artifacts_picking', '1');
+  siAsks = 0;
+  ok('after that, everyone gets a set right away', Array.from({ length: 20 }, function () { return A.ask(ONE, 'artifacts'); }).every(function (r) { return r.ok && r.data.length >= 40; }) && siAsks === 0, siAsks);
+  A.mem.delete('artifacts_picking');
+  sets().forEach(function (k) { A.mem.set(k, JSON.stringify(Object.assign(JSON.parse(A.mem.get(k)), { at: 0 }))); });
+  const museums = A.ctx.UrlFetchApp;
+  A.ctx.UrlFetchApp = { fetchAll: function (asks) { siAsks += asks.length; return asks.map(function () { return { getResponseCode: function () { return 429; }, getContentText: function () { return ''; } }; }); } };
+  siAsks = 0;
+  ok('if the Smithsonian says no, an older set is used', A.ask(ONE, 'artifacts').data.length >= 40 && siAsks > 0);
+  siAsks = 0;
+  A.ask(ONE, 'artifacts');
+  ok('and it gets a rest', siAsks === 0);
+  A.ctx.UrlFetchApp = museums;
+  A.mem.clear();
+
   // ---------------------------------------------------------------- the scripts
   ok('a stranger gets nothing', S.Wordly.ask('9'.repeat(32), 'load').ok === false && !S.Wordly.ask('', 'load').data);
   ok('junk gets an error', JSON.parse(S.Wordly.post('{')).ok === false && S.Wordly.ask(ONE, 'toString').ok === false);

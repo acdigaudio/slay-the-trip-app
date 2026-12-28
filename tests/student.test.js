@@ -155,6 +155,18 @@ function makeServer(props) {
   ok('a wifi sign-in page changes nothing', await text(p, '#display-name') === 'Test Student One' && await saved(p) === ONE);
   await p.close();
   c.portal = false;
+  // Google turns phones away when too many open at once
+  const rush = await helpers.phone(browser, s, ok);
+  rush.portal = true;
+  await rush.addInitScript(function () { Math.random = function () { return 0; }; }); // the shortest waits
+  p = await rush.open(home + '?k=' + ONE);
+  ok('a phone that\'s turned away keeps loading at first', !/Still Connecting/.test(await text(p, '#app-loading')));
+  await p.waitForTimeout(4000);
+  ok('then says it will keep trying', /Still Connecting.*keep trying by itself/s.test(await text(p, '#app-loading')), await text(p, '#app-loading'));
+  await shot(p, 'busy');
+  rush.portal = false;
+  ok('and opens by itself when there\'s room', await p.waitForFunction(function () { return document.getElementById('display-name').textContent === 'Test Student One'; }, null, { timeout: 15000 }).then(function () { return true; }, function () { return false; }) && !await p.locator('#app-loading').isVisible());
+  await rush.close();
   p = await c.open(home + '?k=' + '9'.repeat(32));
   ok('an unknown link is turned away', /Access Denied/.test(await text(p, '#app-loading')));
   ok('and leaves saved data alone', await saved(p) === ONE && await p.evaluate(function (k) { return !!localStorage.getItem('hms_local_student_v24_' + k); }, ONE));
