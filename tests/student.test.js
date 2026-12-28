@@ -187,6 +187,24 @@ function makeServer(props) {
   ok('answers never include keys or a roommate\'s email', !/1{32}|2{32}|two@/.test(JSON.stringify(s.call(ONE, 'load'))));
   ok('junk requests get an error', JSON.parse(s.post('{')).ok === false && JSON.parse(s.post('null')).ok === false);
 
+  // ---- chaperones on the leaderboards
+  {
+    const g = makeServer();
+    g.tabs.Calc_Global_Leaderboard = [['Email', 'Game', 'Points', 'Title', 'Days', 'Name'],
+      ['two@example.org', 'Trivia', 40, '', 1, 'Two'], ['Pat@example.org', 'Trivia', 50, '', 1, 'Pat Example'], ['sam@example.org', 'Trivia', 30, '', 1, 'Sam Example'],
+      ['kim@example.org', 'Trivia', 20, '', 1, 'Kim Example'], ['pat@example.org', 'Wordly', 3, 'Easy', 1, 'Pat Example']];
+    const boards = function () { g.fresh(); return g.call(ONE, 'leaderboards').data; };
+    const buses = function (b) { return b.Trivia.map(function (e) { return e.name + ' ' + e.bus; }).join(); };
+    const without = boards();
+    ok('leaderboards work without the chaperone spreadsheet', buses(without) === 'Pat Example --,Test <b>Two</b> 1,Sam Example --,Kim Example --', without.Trivia);
+    g.addBook(g.run('CHAPERONE_SHEET'), { Chaperones: [['Name', 'Email', 'Bus', 'Bus Override', 'Key'],
+      ['Pat Example', 'pat@example.org', '2', '', '3'.repeat(32)], ['Sam Example', 'Sam@example.org', '2', '4', ''], ['Kim Example', 'kim@example.org', '', '', '']] });
+    const b = boards();
+    ok('chaperones show their bus, and an override wins', buses(b) === 'Pat Example 2,Test <b>Two</b> 1,Sam Example 4,Kim Example --' && b.Wordly_Easy[0].bus === '2', b.Trivia);
+    ok('bus totals are still students only', b.Trivia_Buses.map(function (x) { return x.bus + ':' + x.total + ':' + x.count; }).join() === '1:40:1' && !b.Wordly_Easy_Buses.length, b.Trivia_Buses);
+    ok('leaderboards never include emails or keys', !/@|3{32}/.test(JSON.stringify(b)));
+  }
+
   // ---- titles earned in the games
   {
     const g = makeServer();
