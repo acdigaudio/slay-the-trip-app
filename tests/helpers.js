@@ -132,11 +132,11 @@ async function phone(browser, server, ok) {
     return r.abort();
   });
   c.signal = async function (on) { c.down = !on; await c.setOffline(!on); };
-  c.open = async function (url) {
+  c.open = async function (url, timeout) {
     const p = await c.newPage();
     p.on('pageerror', function (e) { ok('no page errors', false, e.message); });
     p.on('console', function (m) { if (/Content Security Policy/.test(m.text())) ok('nothing blocked by the page rules', false, m.text()); });
-    await p.goto(url, { waitUntil: 'load' });
+    await p.goto(url, { waitUntil: 'load', timeout: timeout || 30000 }).catch(async function (e) { await p.close(); throw e; });
     await p.waitForTimeout(700);
     return p;
   };
