@@ -284,6 +284,39 @@ function makeServer(props) {
   ok('scores show in the afternoon, with names as text', /DC TRIVIA LEADERS[^]*Test <b>Two<\/b>/i.test(seen.join()), seen);
   await p.close();
 
+  // ---- the itinerary follows the clock, with the chaperone app's timing
+  const plans = s.tabs.Itinerary;
+  s.tabs.Itinerary = [plans[0]].concat([['Monday', '9:00 AM', 'All', 'Drive'], ['Tuesday', '9:00 AM', 'All', 'Museum'], ['Tuesday', '9:30 AM', '2', 'Other stop'], ['Tuesday', '11:45 AM', '1', 'Lunch'], ['Tuesday', '11:45 AM', '2', 'Other lunch'], ['Tuesday', '1:00 PM', 'All', 'Capitol'], ['Wednesday', '9:00 AM', 'All', 'Zoo']].map(function (r) { return r.concat('', ''); }));
+  s.fresh();
+  p = await c.newPage();
+  p.on('pageerror', function (e) { ok('no page errors', false, e.message); });
+  await p.clock.install({ time: new Date('2030-06-04T11:15:00') });
+  await p.goto(home + '?k=' + ONE);
+  await p.waitForFunction(function () { return JSON.stringify(cachedItinerary).includes('Museum'); });
+  await p.clock.runFor(1000);
+  await p.evaluate(function () { document.getElementById('nav-itinerary').click(); });
+  const states = function () { return p.evaluate(function () { return Array.from(document.querySelectorAll('.itin-card-wrapper'), function (w) { return w.dataset.eventName + ':' + (w.classList.contains('opacity-50') ? 'past' : w.querySelector('.itin-now-badge').classList.contains('hidden') ? '' : 'now'); }).join(); }); };
+  ok('a long visit is still on now after two hours', await states() === 'Museum:now,Lunch:,Capitol:', await states());
+  await p.evaluate(function () { document.getElementById('btn-itin-all').click(); });
+  ok('all buses: each by its own plan', await states() === 'Museum:now,Other stop:now,Lunch:,Other lunch:,Capitol:', await states());
+  await p.clock.runFor(31 * 60000);
+  ok('it moves on by itself', await states() === 'Museum:past,Other stop:past,Lunch:now,Other lunch:now,Capitol:', await states());
+  if (process.env.SHOTS) await shot(p, 'itinerary-now');
+  await p.evaluate(function () { switchItineraryDay('Monday'); });
+  ok('days gone by are greyed out', await states() === 'Drive:past', await states());
+  await p.evaluate(function () { switchItineraryDay('Wednesday'); });
+  ok('days to come aren\'t', await states() === 'Zoo:', await states());
+  await p.close();
+  p = await c.newPage();
+  await p.clock.install({ time: new Date('2030-05-28T15:00:00') }); // a Tuesday before the trip
+  await p.goto(home + '?k=' + ONE);
+  await p.waitForFunction(function () { return JSON.stringify(cachedItinerary).includes('Museum'); });
+  await p.clock.runFor(1000);
+  await p.evaluate(function () { document.getElementById('nav-itinerary').click(); });
+  ok('nothing is greyed out before the trip', !/past|now/.test(await states()), await states());
+  await p.close();
+  s.tabs.Itinerary = plans; s.fresh();
+
   // ---- a new version
   p = await c.open(home + '?k=' + ONE);
   await p.close();
