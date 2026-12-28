@@ -13,3 +13,8 @@
 .key.large { flex: 1.6; font-size: .8rem; }
 #toast { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 1000; padding: .6rem 1.1rem; border-radius: .75rem; background: var(--ink); color: #fff; font-weight: 600; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #toast.on { opacity: 1; }
+
+/* Each difficulty has its own color on the start screen */
+.play-button.easy:enabled { background: #5BA491; }
+.play-button.medium:enabled { background: #E2B93B; color: #2D3748; }
+.play-button.hard:enabled { background: #CD7662; }

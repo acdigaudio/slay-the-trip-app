@@ -24,7 +24,7 @@ Play.start({
       record: mine.map(s => [s.day + ', ' + (LEVELS[s.difficulty] || s.difficulty), scoreText(s)]),
       buttons: Object.keys(LEVELS).map(l => {
         const played = mine.find(s => s.date === Play.date() && s.difficulty === l);
-        return { text: LEVELS[l], note: played ? scoreText(played) : words[l].length + ' letters', off: !!played, go: () => startGame(l) };
+        return { text: LEVELS[l], note: played ? scoreText(played) : words[l].length + ' letters', off: !!played, look: l, go: () => startGame(l) };
       })
     };
   }
