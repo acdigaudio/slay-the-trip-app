@@ -5,7 +5,7 @@
   <title>Monumental Chaperone</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- What this page may load and talk to. Add a site here before using it. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com; frame-src 'self' https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="format-detection" content="telephone=no">
@@ -285,6 +285,7 @@
   <script src="config.js"></script>
   <script src="ticker.js"></script>
   <script src="health.js"></script>
+  <script src="games.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-game="Artifact">
+<head>
+  <meta charset="utf-8">
+  <title>Artifact Investigator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- What this page may load and talk to. Never allow scripts from another website: this address also holds the chaperone app's saved health information. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; img-src 'self' https:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="stylesheet" href="../play.css">
+  <link rel="stylesheet" href="game.css">
+</head>
+<body class="simple">
+  <div id="play">
+    <ul>
+      <li><span>🖼️</span> Look at a treasure and pick the museum it lives in.</li>
+      <li><span>❤️</span> You have 3 lives. Miss three and the game is over.</li>
+      <li><span>🏆</span> Beat your best score to get on the leaderboard.</li>
+    </ul>
+  </div>
+
+  <main id="game" class="board">
+    <div class="stats"><span id="score"></span><span id="lives"></span></div>
+    <div id="photo"><img alt="The artifact"></div>
+    <div id="options"></div>
+  </main>
+
+  <div class="scrim"></div>
+  <div class="sheet" id="fact">
+    <span class="verdict"></span>
+    <h3 id="fact-title"></h3>
+    <p id="fact-meta"></p>
+    <p id="fact-text"></p>
+    <div class="row">
+      <button class="play-button plain" data-do="openInfo">Learn more</button>
+      <button class="play-button" data-do="next" id="next"></button>
+    </div>
+  </div>
+
+  <div id="info" hidden>
+    <div role="dialog" aria-modal="true" aria-labelledby="info-title">
+      <button id="info-close" data-do="closeInfo" aria-label="Close">✕</button>
+      <img alt="The artifact">
+      <h3 id="info-title"></h3>
+      <p id="info-meta"></p>
+      <p id="info-tags"></p>
+      <p id="info-text"></p>
+      <a id="info-link" class="play-button" target="_blank" rel="noopener noreferrer">See the museum's page</a>
+    </div>
+  </div>
+
+  <script src="../health.js"></script>
+  <script src="../games.js"></script>
+  <script src="../play.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

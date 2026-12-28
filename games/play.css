@@ -1,0 +1,72 @@
+/* The look every game shares. Each game's color matches its tile in the student app. */
+:root {
+  --ink: #1e293b; --soft: #64748b; --line: #e2e8f0; --page: #f1f5f9;
+  --right: #15803d; --wrong: #be123c;
+  --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+[data-game=Artsy] { --main: #4f46e5; --deep: #3730a3; }
+[data-game=Artifact] { --main: #047857; --deep: #064e3b; }
+[data-game=Trivia] { --main: #e11d48; --deep: #9f1239; }
+[data-game=Wordly] { --main: #b45309; --deep: #78350f; }
+[data-game=HMS2DC] { --main: #0369a1; --deep: #0c4a6e; }
+[hidden] { display: none !important; }
+
+/* ---------- Start, loading, result and problem screens ---------- */
+#play { position: fixed; inset: 0; z-index: 9000; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column;
+  background: var(--page); color: var(--ink); font: 500 1rem/1.5 var(--font); text-align: center; -webkit-user-select: none; user-select: none; }
+#play * { box-sizing: border-box; }
+#play h1, #play h2, #play p, #play ul, #play dl, #play dd { margin: 0; padding: 0; font-family: var(--font); text-transform: none; }
+.play-top { background: linear-gradient(160deg, var(--main), var(--deep)); color: #fff; padding: 1.75rem 1.5rem 4rem; }
+.play-top svg { display: block; margin: 0 auto; width: 4rem; height: 4rem; padding: .8rem; border-radius: 1.1rem; background: rgba(255,255,255,.18); fill: #fff; }
+#play h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; margin-top: .75rem; color: #fff; }
+.play-top p { font-size: .95rem; margin-top: .25rem; }
+.play-card { width: calc(100% - 2rem); max-width: 26rem; margin: -2.75rem auto 0; padding: 1.25rem; background: #fff; border-radius: 1.5rem; box-shadow: 0 8px 24px rgba(15,23,42,.1); }
+#play h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; color: var(--ink); margin-bottom: .5rem; }
+#play ul { list-style: none; text-align: left; display: grid; gap: .5rem; font-size: .95rem; line-height: 1.4; }
+#play li { display: flex; gap: .65rem; }
+.play-note { font-size: .95rem; line-height: 1.45; }
+.play-big { font-size: 2.5rem; font-weight: 800; line-height: 1.2; color: var(--main); }
+#play dl { margin-top: 1rem; border-radius: 1rem; background: var(--page); padding: .35rem .9rem; font-size: .9rem; }
+#play dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; }
+#play dl div + div { border-top: 1px solid var(--line); }
+#play dt { color: #475569; text-align: left; }
+#play dd { font-weight: 700; text-align: right; }
+.play-buttons { display: grid; gap: .6rem; margin-top: 1.1rem; }
+.play-buttons:empty { display: none; }
+.play-button { width: 100%; min-height: 3.25rem; padding: .6rem 1rem; border: 0; border-radius: 1rem; background: var(--main); color: #fff; font: 700 1.05rem/1.25 var(--font); text-transform: none; cursor: pointer; touch-action: manipulation; transition: transform .1s; }
+.play-button small { display: block; font-size: .8rem; font-weight: 500; }
+.play-button:active:not(:disabled) { transform: scale(.98); }
+.play-button.plain { background: var(--page); color: var(--ink); }
+.play-button:disabled { background: var(--line); color: #475569; cursor: default; }
+.play-foot { margin: auto auto 0; padding: 1rem 1.5rem calc(1rem + env(safe-area-inset-bottom)); max-width: 28rem; }
+#play-saved { font-size: .85rem; line-height: 1.35; color: #475569; }
+.play-brand { display: flex; align-items: center; justify-content: center; gap: .5rem; font-size: .8rem; font-weight: 700; color: var(--soft); margin-top: .5rem !important; }
+.play-brand img { width: 1.4rem; height: 1.4rem; border-radius: .35rem; }
+.play-spinner { width: 2.5rem; height: 2.5rem; margin: 1rem auto; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--main); animation: play-spin 1s linear infinite; }
+@keyframes play-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Cards and buttons for the question games: Artifact Investigator, DC Trivia, Wordly ---------- */
+.simple { margin: 0; min-height: 100vh; background: var(--page); color: var(--ink); font: 500 1rem/1.5 var(--font); text-align: center; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.simple * { box-sizing: border-box; }
+.board { width: calc(100% - 2rem); max-width: 28rem; margin: 1rem auto; padding: 1.25rem; background: #fff; border-radius: 1.5rem; box-shadow: 0 8px 24px rgba(15,23,42,.08); }
+.stats { display: flex; justify-content: space-between; margin-bottom: 1rem; font-weight: 700; color: var(--main); }
+.choice { display: block; width: 100%; min-height: 3.25rem; margin-top: .6rem; padding: .7rem 1rem; border: 2px solid var(--line); border-radius: 1rem; background: #fff; color: var(--ink); font: 600 1rem/1.3 var(--font); cursor: pointer; }
+.choice:active:not(:disabled) { transform: scale(.98); }
+.choice:disabled { opacity: 1; }
+.choice.right { background: var(--right); border-color: var(--right); color: #fff; animation: pop .3s; }
+.choice.wrong { background: var(--wrong); border-color: var(--wrong); color: #fff; animation: shake .4s; }
+@keyframes pop { 50% { transform: scale(1.04); } }
+@keyframes shake { 25%, 75% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+
+/* The sheet that slides up after an answer */
+.sheet { position: fixed; inset: auto 0 0; z-index: 500; max-width: 28rem; margin: 0 auto; padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); background: #fff; border-radius: 1.5rem 1.5rem 0 0; box-shadow: 0 -12px 30px rgba(0,0,0,.18); text-align: left; transform: translateY(110%); visibility: hidden; transition: transform .3s cubic-bezier(.32,.72,0,1), visibility .3s; }
+.sheet.open { transform: none; visibility: visible; }
+.scrim { position: fixed; inset: 0; z-index: 400; background: rgba(15,23,42,.45); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.scrim.open { opacity: 1; visibility: visible; }
+.verdict { display: inline-block; padding: .25rem .85rem; border-radius: 99px; font-size: .9rem; font-weight: 700; background: #ffe4e6; color: var(--wrong); }
+.verdict.right { background: #dcfce7; color: var(--right); }
+.sheet h3 { margin: .6rem 0 .1rem; font-size: 1.1rem; font-weight: 800; line-height: 1.3; }
+.sheet p { margin: .4rem 0 0; font-size: .95rem; line-height: 1.45; }
+.sheet .row { display: flex; gap: .6rem; margin-top: 1rem; }
+
+@media (prefers-reduced-motion: reduce) { .play-button, .choice, .sheet, .scrim { animation: none; transition: none; } }

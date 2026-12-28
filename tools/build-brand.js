@@ -10,7 +10,8 @@ const APPS = {
   chaperone: { name: 'Monumental Chaperone', label: 'Monumental', color: '#6B1530' }
 };
 const GAMES = 'Monumental Games'; // the games as a group, in both apps. Each game keeps its own name.
-// Set aside for apps that aren't hosted here yet: games #4C1D95, survey #134E4A, dashboard #475569.
+const GAMES_COLOR = '#4C1D95'; // the logo at the bottom of each game's start screen
+// Set aside for apps that aren't hosted here yet: survey #134E4A, dashboard #475569.
 
 // The columns are the bus colors. The blue is lighter than the bus blue so it shows up on the blue background.
 const building = function (bg) {
@@ -42,6 +43,7 @@ const swap = function (file, changes) {
 };
 
 (async function () {
+  fs.writeFileSync(path.join(__dirname, '..', 'games', 'logo.svg'), svg(GAMES_COLOR, 27, 1) + '\n');
   const browser = await chromium.launch();
   for (const app of Object.keys(APPS)) {
     const name = APPS[app].name, label = APPS[app].label, color = APPS[app].color;

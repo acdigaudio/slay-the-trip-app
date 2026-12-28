@@ -209,7 +209,7 @@
     const rc = store.get('rc');
     if (own(rc)) S.rc = { present: dict(rc.present), type: rc.type || '', value: rc.value || '' };
     const meta = store.get('meta');
-    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.play = meta.play || ''; S.scores = meta.scores || null; S.support = meta.support || ''; }
+    if (own(meta)) { S.user = meta.user || null; S.tz = meta.tz || S.tz; S.lastOk = meta.lastOk || 0; S.skew = meta.skew || 0; S.games = meta.games || {}; S.play = meta.play || ''; S.scores = meta.scores || null; S.support = meta.support || ''; saveGames(); }
     const data = store.get('data');
     if (own(data) && data.bundle) { S.bundle = data.bundle; S.dataV = data.dataV || ''; S.saved = true; }
     const live = store.get('live');
@@ -322,7 +322,7 @@
     if (res.tz && res.tz !== S.tz) { S.tz = res.tz; resetFormatters(); }
     const userChanged = !S.user || !res.user || JSON.stringify(S.user) !== JSON.stringify(res.user);
     S.user = res.user;
-    if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; }
+    if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; saveGames().then(Games.prepare); }
     if (res.scores) S.scores = res.scores;
     S.lastOk = nowMs();
 
@@ -1612,6 +1612,13 @@
     $('games').classList.add('flex');
     document.body.classList.add('overflow-hidden');
     showGameList();
+    Games.hurry();
+  }
+  /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
+  function saveGames() { return Games.start(S.play ? S.games : {}, S.play, showGamesNote); }
+  function showGamesNote() {
+    const note = $('games-note');
+    if (note) Games.statusLine().then(function (text) { note.textContent = text; });
   }
   function closeGames() {
     stopGame();
@@ -1636,7 +1643,8 @@
         '<span class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-2xl ' + g.color + '">' + ic(g.icon) + '</span>' +
         '<span class="flex-1 min-w-0"><span class="block font-extrabold text-gray-900 text-base leading-tight">' + g.name + '</span><span class="block text-sm font-medium text-gray-500 mt-0.5 leading-snug">' + g.about + '</span></span>' +
         '<span class="text-sm text-gray-300">' + ic('chevron-right') + '</span></button>';
-    }).join('') : empty('No games are set up yet.', 'gamepad')) + '</div>';
+    }).join('') : empty('No games are set up yet.', 'gamepad')) + '<p id="games-note" role="status" class="text-center text-sm font-medium text-gray-500"></p></div>';
+    showGamesNote();
   }
   function loadGame(id, again) {
     const g = GAMES.filter(function (x) { return x.id === id; })[0];
@@ -1647,12 +1655,13 @@
     $('game-list').classList.add('hidden');
     $('game-stage').classList.remove('hidden');
     clearTimeout(Game.timer);
-    if (navigator.onLine === false) { gameMessage('Games need a signal to open.', true); return; }
+    const saved = Games.address(id);
+    if (!saved && navigator.onLine === false) { gameMessage('This game isn\'t on your phone yet. It needs a signal the first time.', true); return; }
     gameMessage('Opening ' + g.name + '…', false);
     Game.timer = setTimeout(function () { gameMessage('This is taking a while. Your signal may be weak.', true); }, 15000);
-    // The play key, never this person's own key: that one opens health information.
+    // Until this phone has saved the game, use its page in Apps Script.
     // A new address each time, or the browser keeps waiting on the request that got stuck.
-    $('game-frame').src = S.games[id] + '?k=' + encodeURIComponent(S.play) + (again ? '&try=' + Date.now() : '');
+    $('game-frame').src = saved || S.games[id] + '?k=' + encodeURIComponent(S.play) + (again ? '&try=' + Date.now() : '');
   }
   function gameMessage(text, retry) {
     $('game-loading').classList.remove('hidden');

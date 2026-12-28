@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-game="Trivia">
+<head>
+  <meta charset="utf-8">
+  <title>DC Trivia</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- What this page may load and talk to. Never allow scripts from another website: this address also holds the chaperone app's saved health information. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="stylesheet" href="../play.css">
+</head>
+<body class="simple">
+  <div id="play">
+    <ul>
+      <li><span>🏛️</span> Answer every question about today's stops in DC.</li>
+      <li><span>☝️</span> You get one try each day.</li>
+      <li><span>🏆</span> Every right answer is a point on the leaderboard.</li>
+    </ul>
+  </div>
+
+  <main id="game" class="board">
+    <div class="stats"><span id="progress"></span><span id="score"></span></div>
+    <h2 id="question"></h2>
+    <div id="options"></div>
+  </main>
+
+  <div class="scrim"></div>
+  <div class="sheet" id="answer">
+    <span class="verdict"></span>
+    <p id="correct"></p>
+    <p id="more"></p>
+    <div class="row"><button class="play-button" data-do="next" id="next"></button></div>
+  </div>
+
+  <script src="../health.js"></script>
+  <script src="../games.js"></script>
+  <script src="../play.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
