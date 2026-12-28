@@ -22,8 +22,10 @@ const mail = function (n) { return n.split(' ')[0].toLowerCase() + '@example.org
 
 function makeServer(tabs) {
   const s = helpers.makeServer('Dashboard', tabs, { Artsy: 'https://script.google.com/macros/s/ARTSY/exec', Wordly: 'https://script.google.com/macros/s/WORDLY/exec' });
-  s.addBook(s.rosterId, {
-    Students: [['Student Name', 'Email', 'Key']].concat(students.map(function (n) { return [n, mail(n), '9'.repeat(32)]; })),
+  s.addBook(s.run('PEOPLE_SHEETS.sorter'), {
+    Girls: [['Student Name', 'Email', 'Key']].concat(students.map(function (n) { return [n, mail(n), '9'.repeat(32)]; })), Boys: [['Student Name', 'Email', 'Key']]
+  });
+  s.addBook(s.run('PEOPLE_SHEETS.portal'), {
     Chaperones: [['Name', 'Email', 'Key'], ['Pat Example', 'pat@example.org', '8'.repeat(32)], ['Sam Example', 'sam@example.org', '7'.repeat(32)]]
   });
   s.user = 'owner@example.org';
@@ -69,6 +71,7 @@ async function buttons(browser) {
   const key = function (n) { return String(n).repeat(32); };
   const tabs = {};
   const s = makeServer(tabs);
+  ok('the dashboard changes keys in the same spreadsheets the apps read', s.run('KEY_BOOKS.sorter.id === PEOPLE_SHEETS.sorter && KEY_BOOKS.chaperones.id === PEOPLE_SHEETS.portal'));
   const DASH = s.run("KEY_BOOKS"), HEALTH_ID = '1ZXJyS85b5PnCk8H1N7qQIVSKX5wVRAwz7Hv2Rv9q0Js';
   const girls = [['Student Name', 'Email', 'Room #', 'Key'], ['Ana Example', 'ana@example.org', '101', key(1)], ['Zoë Example', 'zoe@example.org', '101', key(2)]];
   const boys = [['Key', 'Student Name', 'Email'], [key(3), 'Ben Example', 'ben@example.org'], [key(3), 'Eli Example', 'eli@example.org']];
@@ -79,10 +82,6 @@ async function buttons(browser) {
   s.addBook(DASH.sorter.id, { Girls: girls, Boys: boys });
   s.addBook(DASH.survey.id, { 'Student Data': survey });
   s.addBook(DASH.chaperones.id, { Chaperones: chaperones });
-  s.addBook(s.rosterId, {
-    Students: [['Student Name', 'Email'], ['Ana Example', 'ana@example.org'], ['Zoë Example', 'zoe@example.org'], ['Ben Example', 'ben@example.org']],
-    Chaperones: [['Name', 'Email'], ['Pat Example', 'pat@example.org'], ['Sam Example', 'sam@example.org']]
-  });
   const url = function (n) { return 'https://script.google.com/macros/s/' + n + '/exec'; };
   Object.assign(s.props, { Student: url('STUDENT'), Chaperone: url('CHAPERONE') });
   const book = {}; book[HEALTH_ID] = tabs;
@@ -286,7 +285,7 @@ async function settings(browser) {
   s = makeServer({});
   s.ctx.SpreadsheetApp.openById = function () { throw new Error('no'); };
   p = await open(browser, s);
-  ok('an empty spreadsheet and a missing roster still open', /Trip Roster isn't loading/.test(await p.locator('main').innerText()));
+  ok('an empty spreadsheet and a missing roster still open', /student and chaperone lists aren't loading/.test(await p.locator('main').innerText()));
   await p.close();
 
   await buttons(browser);

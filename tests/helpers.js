@@ -91,6 +91,18 @@ function makeServer(app, tabs, props, others) {
   // The Trip Roster: 'ROSTER' in others, or an empty one with no Settings tab yet
   const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
   if (rosterId) books[rosterId] = books.ROSTER || bookOf({});
+  // The Sorter and the Chaperone Portal, unless a test adds its own: made from the app's tabs, or from ROSTER for a game
+  const from = (others || {}).ROSTER || tabs;
+  const students = function (boys) {
+    return function () {
+      const rows = from.Students, g = rows && rows[0].indexOf('Gender');
+      return rows && rows.filter(function (r, i) { return i === 0 || (g >= 0 && r[g] === 'M') === boys; });
+    };
+  };
+  const live = function (gets) { const t = {}; Object.keys(gets).forEach(function (n) { Object.defineProperty(t, n, { get: gets[n] }); }); return bookOf(t); };
+  const people = vm.runInContext("typeof PEOPLE_SHEETS === 'object' ? PEOPLE_SHEETS : null", ctx);
+  if (people && !books[people.sorter]) books[people.sorter] = live({ Girls: students(false), Boys: students(true) });
+  if (people && !books[people.portal]) books[people.portal] = live({ Chaperones: function () { return from.Chaperones; }, Itinerary: function () { return tabs.Itinerary; }, Bestow_Title: function () { return tabs.Bestow_Title; } });
   return {
     tabs: tabs, props: props, rosterId: rosterId, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
