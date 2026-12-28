@@ -5,7 +5,7 @@
  *   ready(data, recent)  takes the game's data from its script, and what the player did since (see shared/games.js).
  *                        Called again when newer data comes in, but never during a game.
  *   endless              true for a game with no end. If it's paused or the trip ends while someone plays, it stops there.
- *   screen()             what the start screen shows: { record: [[label, value]], note, buttons: [{ text, note, off, plain, go }] }
+ *   screen()             what the start screen shows: { record: [[label, value]], note, buttons: [{ text, note, off, plain, look, go }] }
  * })
  * The page's <div id="play"> holds the start screen. Its <ul> has the rules.
  *
@@ -15,9 +15,9 @@
 window.Play = (function () {
   'use strict';
   const GAMES = {
-    Artsy: { name: 'Artsy Idler', about: 'Tap your way through art elements and design principles.' },
-    Artifact: { name: 'Artifact Investigator', about: 'Which DC museum is each treasure hiding in?' },
-    Trivia: { name: 'DC Trivia', about: 'A few quick questions about today\'s stops.' },
+    Artsy: { name: 'Artsy Idler', about: 'Tap your way through the Elements of Art and Principles of Design.' },
+    Artifact: { name: 'Artifact Investigator', about: 'Take a virtual trip to the museum and discover relics of the past!' },
+    Trivia: { name: 'DC Trivia', about: 'Show us what you got!' },
     Wordly: { name: 'Wordly', about: 'Guess the secret word. New words each day.' },
     HMS2DC: { name: 'The DC Trail', about: 'Get the bus from Hanover to DC and back.' }
   };
@@ -60,7 +60,7 @@ window.Play = (function () {
     const list = box.querySelector('.play-buttons');
     (buttons || []).forEach(b => {
       const el = document.createElement('button');
-      el.className = 'play-button' + (b.plain ? ' plain' : '');
+      el.className = 'play-button' + (b.plain ? ' plain' : '') + (b.look ? ' ' + b.look : '');
       el.disabled = !!b.off;
       el.innerHTML = '<span>' + escapeHtml(b.text) + '</span>' + (b.note ? '<small>' + escapeHtml(b.note) + '</small>' : '');
       el.addEventListener('click', () => { if (kind !== 'paused' && got && !isOpen()) draw(); else if (b.go) b.go(); });
