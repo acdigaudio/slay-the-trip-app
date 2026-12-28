@@ -205,23 +205,56 @@ function makeServer() {
   await c.signal(true);
   await p.close();
 
-  // ---- the location test in App Info
-  p = await c.open(home + '?k=' + PAT);
-  const sent = s.posts.length;
-  const locTest = async function () {
-    await p.click('[data-act=loc-test]');
-    await p.waitForFunction(function () { return /Took/.test(document.getElementById('loc-result').textContent); }, null, { timeout: 8000 }).catch(function () {});
-    return text(p, '#loc-result');
+  // ---- sharing the bus's location
+  const spots = function () { return Array.from(s.mem.keys()).filter(function (k) { return k.indexOf('spot_') === 0; }).map(function (k) { return JSON.parse(s.mem.get(k)); }); };
+  const share = function (want) { // waits for the words under the switch
+    return p.waitForFunction(function (w) { return document.getElementById('home-share').textContent.includes(w); }, want, { timeout: 5000 })
+      .then(function () { return true; }, function () { return false; });
   };
-  await p.click('[data-act=about]');
-  let loc = await locTest();
-  ok('the location test says when location is refused', /Location was refused/.test(loc) && /not from the Home Screen/.test(loc), loc);
+  const isOn = async function () { return await p.getAttribute('[data-act=share]', 'aria-checked') === 'true'; };
+  p = await c.open(home + '?k=' + PAT);
+  ok('sharing starts off', !(await isOn()));
+  await p.click('[data-act=share]');
+  ok('if the phone refuses, the switch goes back off and says why', await share('didn\'t allow it') && !(await isOn()));
   await c.grantPermissions(['geolocation']);
-  await c.setGeolocation({ latitude: 38.8893, longitude: -77.0502, accuracy: 20 });
-  loc = await locTest();
-  ok('and when it works, without showing where', /Location works/.test(loc) && /66 feet/.test(loc) && !/38\.8|77\.0/.test(loc), loc);
-  ok('and sends no position', !s.posts.slice(sent).some(function (b) { return /38\.8|77\.0/.test(b); }));
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/location-test.png' });
+  await c.setGeolocation({ latitude: 38.88934, longitude: -77.05021, accuracy: 20 });
+  let from = s.posts.length;
+  await p.click('[data-act=share]');
+  ok('before the trip it says it\'s ready', await share('Ready. It starts') && await isOn());
+  await p.waitForTimeout(800);
+  ok('and sends nothing', !s.posts.slice(from).some(function (b) { return /38\.8/.test(b); }) && !spots().length);
+  await p.close();
+  ok('the server refuses a spot on other days too', s.run("sync({ k: '" + PAT + "' }, { spot: { lat: 38.9, lng: -77, at: Date.now() } })").spot === false && !spots().length);
+
+  setClock('2027-06-01T10:00:00-04:00');
+  s.expire();
+  p = await c.newPage();
+  p.on('pageerror', function (e) { ok('no page errors', false, e.message); });
+  await p.clock.install({ time: new Date('2027-06-01T10:00:00-04:00') });
+  await p.goto(home + '?k=' + PAT);
+  ok('on a trip day it sends when the app opens', await share('Bus 1 last sent') && spots().length === 1, [await text(p, '#home-share'), spots()]);
+  const spot = spots()[0] || {};
+  ok('keeping only the bus, a rounded place and the time', Object.keys(spot).sort().join() === 'at,bus,lat,lng' && spot.bus === '1' && spot.lat === 38.889 && spot.lng === -77.05, spot);
+  ok('the exact place never leaves the phone', !s.posts.some(function (b) { return /38\.88934|77\.05021/.test(b); }));
+  if (process.env.SHOTS) { await p.locator('#home-share').scrollIntoViewIfNeeded(); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/share-on.png' }); }
+  const sends = function () { return s.posts.slice(from).filter(function (b) { return JSON.parse(b).req.spot; }).length; };
+  from = s.posts.length;
+  const pass = async function (min) { for (let i = 0; i < min * 2; i++) { await p.clock.runFor(30000); await new Promise(function (r) { setTimeout(r, 60); }); } };
+  await pass(13);
+  ok('it doesn\'t send again right away', sends() === 0, sends());
+  await pass(6);
+  ok('but does after about 15 minutes, and replaces the last spot', sends() === 1 && spots().length === 1, [sends(), spots()]);
+  await c.signal(false);
+  await p.click('[data-act=share]');
+  await p.clock.runFor(1000);
+  await p.close();
+  ok('turned off with no signal, the server doesn\'t know yet', spots().length === 1);
+  await c.signal(true);
+  p = await c.open(home + '?k=' + PAT);
+  await p.waitForTimeout(500);
+  ok('the next time there\'s signal, the spot is erased', !spots().length && !(await isOn()));
+  if (process.env.SHOTS) { await p.locator('#home-share').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.SHOTS + '/share-off.png' }); }
+  s.run('Date.now = realNow'); s.expire();
   await p.close();
 
   // ---- a new version
