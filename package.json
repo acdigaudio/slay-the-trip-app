@@ -6,7 +6,7 @@
     "styles": "node tools/build-styles.js",
     "styles:artsy": "node tools/build-artsy-styles.js",
     "brand": "node tools/build-brand.js",
-    "test": "node tests/chaperone.test.js && node tests/student.test.js && node tests/survey.test.js && node tests/health.test.js && node tests/trip.test.js && node tests/dashboard.test.js && node tests/games.test.js"
+    "test": "node tests/chaperone.test.js && node tests/student.test.js && node tests/survey.test.js && node tests/health.test.js && node tests/trip.test.js && node tests/boards.test.js && node tests/dashboard.test.js && node tests/games.test.js"
   },
   "devDependencies": {
     "@phosphor-icons/core": "2.1.1",

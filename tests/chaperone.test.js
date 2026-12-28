@@ -32,11 +32,11 @@ function makeServer() {
   };
   const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' }, { STUDENTPORTAL: {
     Students: [['Student Name', 'Email', 'Bus #'], ['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']],
-    Settings: [['trip_active', 'TRUE'], ['demo day', 'monday']],
-    Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title/Difficulty', 'Days Played', 'Name'],
-      ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
-      ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, ''], ['', '', '', '', '', '']]
+    Settings: [['trip_active', 'TRUE'], ['demo day', 'monday']]
   } });
+  helpers.addScores(s, [
+      ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
+      ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, '']]);
   s.email = function (link) { return s.ctx.welcomeEmailHtml_('Pat', link, 'Nurse'); };
   s.link = function () { return s.ctx.hostedUrl_(); };
   s.expire = function () { const p = JSON.parse(s.mem.get('b_ptr')); p.at -= 600000; s.mem.set('b_ptr', JSON.stringify(p)); s.mem.delete('b_failed'); };

@@ -25,12 +25,13 @@ function makeServer(props) {
       ['😊', 'Emoji', '', ''], ['', 'Emoji', '', ''], ['🏆', 'Emoji', 'Trivia', '500']],
     Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Zoo & Garden', '', '1 Example St'], ['Monday', '1:00 PM', '2', 'Other bus lunch', '', '']],
     Settings: [['demo day', 'Monday'], ['trip_active', 'TRUE']],
-    Calc_Global_Leaderboard: [['Email', 'Game', 'Points', 'Title', 'Days'], ['two@example.org', 'DC Trivia', 40, '', 1]],
     Log_Titles: [['When', 'Name', 'Adj', 'Root']],
     Error_Log: [['When', 'Name', 'Error']]
   }, Object.assign({ Trivia: 'https://script.google.com/macros/s/GAME/exec' }, props));
-  s.game = function (name, rows) { s.addBook(s.run('GAMES.' + name + '.sheet'), rows ? { Scores: rows } : {}); };
-  s.fresh = function () { s.mem.clear(); };
+  s.game = function (name, rows) { s.addBook(s.run('SCORE_SHEETS.' + name), rows ? { Scores: rows } : {}); };
+  s.addBook(s.run('CHAPERONE_SHEET'), { Itinerary: s.tabs.Itinerary });
+  helpers.addScores(s, [['two@example.org', 'Trivia', 40]]);
+  s.fresh = function () { s.mem.clear(); s.addBook(s.run('CHAPERONE_SHEET'), Object.assign({ Itinerary: s.tabs.Itinerary }, s.portal)); };
   s.call = function (key, fn, args) { return JSON.parse(s.post(JSON.stringify({ cred: { k: key }, fn: fn, args: args }))); };
   return s;
 }
@@ -210,15 +211,15 @@ function makeServer(props) {
   // ---- chaperones on the leaderboards
   {
     const g = makeServer();
-    g.tabs.Calc_Global_Leaderboard = [['Email', 'Game', 'Points', 'Title', 'Days', 'Name'],
+    helpers.addScores(g, [
       ['two@example.org', 'Trivia', 40, '', 1, 'Two'], ['Pat@example.org', 'Trivia', 50, '', 1, 'Pat Example'], ['sam@example.org', 'Trivia', 30, '', 1, 'Sam Example'],
-      ['kim@example.org', 'Trivia', 20, '', 1, 'Kim Example'], ['pat@example.org', 'Wordly', 3, 'Easy', 1, 'Pat Example']];
+      ['kim@example.org', 'Trivia', 20, '', 1, 'Kim Example'], ['pat@example.org', 'Wordly', 3, 'Easy', 1, 'Pat Example']]);
     const boards = function () { g.fresh(); return g.call(ONE, 'leaderboards').data; };
     const buses = function (b) { return b.Trivia.map(function (e) { return e.name + ' ' + e.bus; }).join(); };
     const without = boards();
     ok('leaderboards work without the chaperone spreadsheet', buses(without) === 'Pat Example --,Test <b>Two</b> 1,Sam Example --,Kim Example --', without.Trivia);
-    g.addBook(g.run('CHAPERONE_SHEET'), { Chaperones: [['Name', 'Email', 'Bus', 'Bus Override', 'Key'],
-      ['Pat Example', 'pat@example.org', '2', '', '3'.repeat(32)], ['Sam Example', 'Sam@example.org', '2', '4', ''], ['Kim Example', 'kim@example.org', '', '', '']] });
+    g.portal = { Chaperones: [['Name', 'Email', 'Bus', 'Bus Override', 'Key'],
+      ['Pat Example', 'pat@example.org', '2', '', '3'.repeat(32)], ['Sam Example', 'Sam@example.org', '2', '4', ''], ['Kim Example', 'kim@example.org', '', '', '']] };
     const b = boards();
     ok('chaperones show their bus, and an override wins', buses(b) === 'Pat Example 2,Test <b>Two</b> 1,Sam Example 4,Kim Example --' && b.Wordly_Easy[0].bus === '2', b.Trivia);
     ok('bus totals are still students only', b.Trivia_Buses.map(function (x) { return x.bus + ':' + x.total + ':' + x.count; }).join() === '1:40:1' && !b.Wordly_Easy_Buses.length, b.Trivia_Buses);
@@ -233,7 +234,7 @@ function makeServer(props) {
     g.tabs['Master Titles'] = [['Title Name', 'Type', 'Unlock Category', 'Threshold', 'Secret'],
       ['Tired', 'Adj', '', '', ''], ['Student', 'Root', '', '', ''],
       ['Flawless', 'Adj', 'Trivia Best Day', 'Get 10 right in one day', ''], ['Loyal', 'Adj', 'Trivia Days', 'Play on 2 days', ''],
-      ['Comeback Kid', 'Root', 'Trivia Comeback', 'Beat your last score by 3', 'Yes'], ['Bus Hero', 'Root', 'Bus Trivia', 'Your bus earns 40 pts', ''],
+      ['Comeback Kid', 'Root', 'Trivia Comeback', 'Beat your last score by 3', 'Yes'], ['Bus Hero', 'Root', 'Bus Trivia', 'Your bus earns 16 pts', ''],
       ['Wordsmith', 'Root', 'Wordly Solved', 'Solve 5 puzzles', ''], ['Fearless', 'Adj', 'Wordly Hard', 'Solve 1 hard puzzle', ''],
       ['Triple Threat', 'Root', 'Wordly Sweep', 'On 1 day, solve all three', ''], ['Mind Reader', 'Root', 'Wordly Fewest', 'Solve one in 2 guesses', 'TRUE'],
       ['Clutch', 'Adj', 'Wordly Last Guess', 'Solve 1 on your last guess', 'yes'], ['Speechless', 'Adj', 'Wordly Missed', 'Miss 1 puzzle', 'yes'],
@@ -260,14 +261,14 @@ function makeServer(props) {
     ok('phones never get a secret\'s name or how to earn it', !/Stranded|Lose 1/.test(JSON.stringify(mine)) && !/Mind Reader|2 guesses/.test(JSON.stringify(theirs)) && theirs.filter(function (t) { return t.name === '???'; }).length === 4);
     ok('or who was given a title', !/Two/.test(sent) && find(mine, 'Quiet Friend').hint === 'Given by a chaperone');
     ok('an earned title can be saved, a locked one or ??? can\'t', g.call(ONE, 'saveTitle', { prefix: 'Clutch', root: 'Triple Threat' }).ok && !g.call(ONE, 'saveTitle', { prefix: 'Thrifty', root: 'Student' }).ok && !g.call(TWO, 'saveTitle', { prefix: '???', root: 'Student' }).ok);
-    g.addBook(g.run('GAMES.Trail.sheet'), { Runs: [['Email']] }); g.fresh();
+    g.addBook(g.run('SCORE_SHEETS.Trail'), { Runs: [['Email']] }); g.fresh();
     ok('a game nobody has played yet is fine', !/Trailblazer/.test(got(of(ONE))) && /Curator/.test(got(of(ONE))));
-    g.run('GAMES.Artifact.sheet = "GONE"'); g.fresh();
+    g.run('SCORE_SHEETS.Artifact = "GONE"'); g.fresh();
     ok('a game that can\'t be read only locks its own titles', !/Curator/.test(got(of(ONE))) && /Fearless/.test(got(of(ONE))));
     g.tabs.Settings = [['trip_active', 'FALSE']]; g.fresh();
     ok('nothing is earned before the trip', got(of(ONE)) === '');
     // On the phone
-    g.tabs.Settings = [['demo day', 'Monday'], ['trip_active', 'TRUE']]; g.run('GAMES.Artifact.sheet = "BACK"'); g.addBook('BACK', {}); g.fresh();
+    g.tabs.Settings = [['demo day', 'Monday'], ['trip_active', 'TRUE']]; g.run('SCORE_SHEETS.Artifact = "BACK"'); g.addBook('BACK', {}); g.fresh();
     const gc = await helpers.phone(browser, g, ok);
     const q = await gc.open(home + '?k=' + ONE);
     ok('the first open doesn\'t announce old titles', !/New title/.test(await text(q, '#toast-container')));
