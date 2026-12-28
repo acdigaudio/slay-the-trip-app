@@ -176,7 +176,7 @@ window.Games = (function () {
     if (!isTripDate() && trip && days.includes(trip.demoDay)) return trip.demoDay;
     return days.includes(real) ? real : days[0];
   }
-  /** What an app's list says under a game that can't be played now, or ''. */
+  /** Why a game can't be played now, or ''. The apps' lists say closedText once, above the games, instead of under each one. */
   const whyNot = id => paused.has(id) ? 'Paused for now. Check back later.' : isClosed() ? closedText() : '';
 
   // ------------------------------------------------------------ scores on their way to the sheet
@@ -352,15 +352,12 @@ window.Games = (function () {
     return HOME.href + FOLDERS[id] + '/?k=' + encodeURIComponent(app.key);
   }
 
-  /** One line for the Games screen. */
+  /** One line for the Games screen, only while scores wait on this phone. */
   async function statusLine() {
     await readRules(); // a game on this phone may have heard something newer
     const all = Object.keys(FOLDERS).filter(id => app.servers[id]);
     if (!all.length) return '';
-    const waiting = await countWaiting();
-    const line = app.screens && all.every(id => app.ready.has(id)) ? 'Saved on this phone. Games work without signal.'
-      : app.busy && navigator.onLine !== false ? 'Saving the games to this phone…' : '';
-    return line + (waiting ? (line ? ' ' : '') + 'Your latest scores will send when there\'s signal.' : '');
+    return await countWaiting() ? 'Your latest scores will send when there\'s signal.' : '';
   }
 
   return {

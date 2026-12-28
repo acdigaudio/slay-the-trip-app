@@ -666,6 +666,7 @@
     if (!RENDER[v]) v = 'home';
     // Coming back to Meds later: jump to whatever is due now, not the day and time picked earlier.
     if (v === 'meds' && S.view !== 'meds' && Date.now() - S.medPickAt > 600000) { S.medDate = ''; S.medSlot = ''; }
+    if (v === 'itinerary') S.itinDate = ''; // open on today, not the day picked earlier
     S.view = v;
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (el) {
       el.classList.toggle('active', el.id === 'view-' + v);
@@ -673,6 +674,7 @@
     highlightNav();
     render(v);
     window.scrollTo(0, 0);
+    if (v === 'itinerary') showNow();
     if (isLiveView() && Date.now() - Sync.lastTry > 15000) syncNow({});
     else schedule();
   }
@@ -766,7 +768,7 @@
     const nWarn = c.filter(function (x) { return x.lvl === 'warn'; }).length;
     const icon = nErr ? ic('ban', 'text-red-500') : nWarn ? ic('triangle-exclamation', 'text-amber-500') : ic('circle-check', 'text-emerald-500');
     const text = nErr || nWarn ? [nErr ? plural(nErr, 'problem') : '', nWarn ? plural(nWarn, 'warning') : ''].filter(Boolean).join(', ') : 'all good';
-    el.innerHTML = '<button data-act="data-check" class="inline-flex items-center gap-2 text-sm font-bold px-4 py-2 ' + (nErr || nWarn ? 'text-gray-600' : 'text-gray-400') + '">' + icon + ' Data check: ' + text + '</button>';
+    el.innerHTML = '<button data-act="data-check" class="inline-flex items-center gap-2 text-sm font-medium text-gray-500 px-4 py-2">' + icon + ' Data check: ' + text + '</button>';
   }
 
   /** The line at the bottom of Home that says whether the app will open with no signal. */
@@ -775,10 +777,10 @@
     const on = Offline.ready && S.saved;
     const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
     let text = '';
-    if (on) text = 'Saved on this phone. Opens without signal.' + (iphone ? ' If you add it to your Home Screen, open it from there once on wifi too.' : '');
+    if (on) text = 'Saved on this phone.' + (iphone ? ' If you add it to your Home Screen, open it from there once on wifi too.' : '');
     else if (Offline.failed || (Offline.ready && S.bundle && !S.saved)) text = 'This phone couldn\'t save the app, so it needs a signal to open. Private browsing or full storage can cause this.';
     else if (S.bundle) text = 'Saving the app to this phone…';
-    el.innerHTML = text ? ic(on ? 'circle-check' : 'triangle-exclamation', on ? 'text-emerald-500' : 'text-amber-500') + ' ' + esc(text) : '';
+    el.innerHTML = text ? ic(on ? 'circle-check' : 'triangle-exclamation', (on ? 'text-emerald-500' : 'text-amber-500') + ' mr-1') + ' ' + esc(text) : '';
   }
   function renderQuick() {
     const due = dueSummary();
@@ -829,16 +831,9 @@
     const start = dates[0] || '';
     const ms = nowMs();
     const old = S.scores && ms - S.scores.at > 30 * 60000;
-    const events = [];
-    (S.bundle.itin || []).forEach(function (e) {
-      // Days are dates, or names like "Monday" when the sheet has no dates.
-      let day = dates.indexOf(e.d);
-      if (day === -1 && !isIso(e.d)) day = dates.findIndex(function (d) { return dayLabel(e.d).toLowerCase().indexOf(dayLabel(d).slice(0, 3).toLowerCase()) === 0; });
-      if (day !== -1) events.push({ day: day, time: e.t, item: e.item, bus: e.bus });
-    });
     const slides = TripTicker.build({
       audience: 'chaperone', date: dayKey(ms), hour: minuteOfDay(ms) / 60,
-      tripStart: start, days: dates.length, events: events, bus: S.user && S.user.bus,
+      tripStart: start, days: dates.length, events: itinEvents(), bus: S.user && S.user.bus,
       scores: S.scores && S.scores.games, scoresNote: old ? 'as of ' + dayLabel(dayKey(S.scores.at)).slice(0, 3) + ' ' + clockText(S.scores.at) : '',
       turn: Rot.turn
     }).map(tickerSlide).filter(Boolean);
@@ -1011,8 +1006,8 @@
     const dates = [];
     items.forEach(function (i) { if (i.d && dates.indexOf(i.d) === -1) dates.push(i.d); });
     if (!S.itinDate || dates.indexOf(S.itinDate) === -1) {
-      const t = today();
-      S.itinDate = dates.indexOf(t) !== -1 ? t : (dates.filter(function (d) { return isIso(d) && d > t; }).sort()[0] || dates[0] || '');
+      const t = liveDay();
+      S.itinDate = dates.filter(function (d) { return d === t || tripIndex(d) !== -1 && tripIndex(d) === tripIndex(t); })[0] || (dates.filter(function (d) { return isIso(d) && d > t; }).sort()[0] || dates[0] || '');
     }
     $('itin-dates').innerHTML = dates.map(function (d) {
       const on = d === S.itinDate;
@@ -1025,7 +1020,7 @@
     setSeg('[data-act="itin-scope"]', 'data-scope', S.itinScope);
     const mine = busKey(S.user && S.user.bus);
     const list = items.filter(function (i) { return i.d === S.itinDate && (S.itinScope === 'all' || busMatch(i.bus, mine)); });
-    $('itin-list').innerHTML = list.length ? list.map(itinCard).join('') : empty(dates.length ? 'Nothing listed for your bus on this day.' : 'The itinerary is empty.', 'calendar-xmark');
+    $('itin-list').innerHTML = list.length ? list.map(function (e) { return itinCard(e, itinState(e)); }).join('') : empty(dates.length ? 'Nothing listed for your bus on this day.' : 'The itinerary is empty.', 'calendar-xmark');
   }
   function busMatch(field, mine) {
     const v = String(field || '').trim().toLowerCase();
@@ -1033,10 +1028,47 @@
     const list = v.split(/\s*(?:,|&|\/|\band\b)\s*/).map(busKey).filter(Boolean);
     return !list.length || list.indexOf(mine) !== -1;
   }
-  function itinCard(e) {
-    let h = '<div class="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm">';
+  /** Which day of the trip an itinerary date is, from 0, or -1. Days are dates, or names like "Monday" when the sheet has no dates. */
+  function tripIndex(d) {
+    const dates = S.bundle.trip.dates.filter(isIso);
+    const i = dates.indexOf(d);
+    return i !== -1 || isIso(d) ? i : dates.findIndex(function (t) { return dayLabel(d).toLowerCase().indexOf(dayLabel(t).slice(0, 3).toLowerCase()) === 0; });
+  }
+  function itinEvents() {
+    return (S.bundle.itin || []).map(function (e) { return { day: tripIndex(e.d), time: e.t, item: e.item, bus: e.bus, from: e }; }).filter(function (e) { return e.day !== -1; });
+  }
+  /** Today, or before and after the trip the demo day, if one is set in the student portal's Settings tab. */
+  function liveDay() {
+    const t = today();
+    const demo = String(S.scores && S.scores.trip && S.scores.trip.demoDay || '').slice(0, 3);
+    return !tripDay(t) && demo && S.bundle.trip.dates.filter(function (d) { return isIso(d) && dayLabel(d).indexOf(demo) === 0; })[0] || t;
+  }
+  /** 'past', 'now', 'next' (later today), or '' for another day or no time. The ticker decides when things end, so the two agree. */
+  function itinState(e) {
+    const live = liveDay();
+    if (isIso(e.d) && e.d < live) return 'past';
+    const day = tripIndex(e.d);
+    if (day === -1 || day !== tripIndex(live)) return '';
+    // Another bus's event ends when that bus's next one starts.
+    const mine = busKey(S.user && S.user.bus);
+    const bus = mine && busMatch(e.bus, mine) ? S.user.bus : e.bus;
+    const t = TripTicker.times(itinEvents(), day, bus).filter(function (x) { return x.event.from === e; })[0];
+    const hour = minuteOfDay(nowMs()) / 60;
+    return !t ? '' : hour >= t.end ? 'past' : hour >= t.start ? 'now' : 'next';
+  }
+  /** Scrolls to what's happening now, or what's next. */
+  function showNow() {
+    const card = document.querySelector('#itin-list [data-state=now]') || document.querySelector('#itin-list [data-state=next]');
+    if (!card || card === $('itin-list').firstElementChild) { window.scrollTo(0, 0); return; }
+    const bar = document.querySelector('#view-itinerary .sticky');
+    window.scrollTo(0, card.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - bar.offsetHeight - 16);
+  }
+  function itinCard(e, state) {
+    const box = state === 'past' ? 'bg-gray-50 border-gray-100 opacity-50' : state === 'now' ? 'bg-white border-amber-400 ring-4 ring-amber-200' : 'bg-white border-gray-100';
+    let h = '<div data-state="' + state + '" class="' + box + ' border rounded-3xl p-5 shadow-sm">';
     h += '<div class="flex items-center flex-wrap gap-2 mb-3"><span class="bg-amber-50 text-amber-700 text-sm font-extrabold px-3 py-1.5 rounded-xl border border-amber-100 inline-flex items-center gap-1.5">' + ic('clock') + esc(e.t || 'TBD') + '</span>';
     if (S.itinScope === 'all' && e.bus) h += '<span class="bg-slate-100 text-slate-700 text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 inline-flex items-center gap-1">' + ic('bus') + ' Bus ' + esc(e.bus) + '</span>';
+    if (state === 'now') h += '<span class="ml-auto bg-amber-500 text-white text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg animate-pulse">Now</span>';
     h += '</div><h4 class="font-extrabold text-2xl text-gray-900 leading-tight">' + esc(e.item) + '</h4>';
     if (e.notes) h += '<div class="mt-4 bg-gray-50 p-4 rounded-2xl border border-gray-100"><p class="text-base text-gray-700 font-medium leading-relaxed break-words whitespace-pre-line">' + linkify(e.notes) + '</p></div>';
     if (e.addr) {
@@ -1625,9 +1657,10 @@
     const note = $('games-note');
     if (note) Games.statusLine().then(function (text) {
       note.textContent = text;
+      $('games-closed').textContent = Games.isClosed() ? Games.closedText() : '';
       GAMES.forEach(function (g) {
         const about = document.querySelector('[data-game="' + g.id + '"] [data-about]');
-        if (about) about.textContent = Games.whyNot(g.id) || g.about;
+        if (about) about.textContent = !Games.isClosed() && Games.whyNot(g.id) || g.about; // paused
       });
     });
   }
@@ -1649,12 +1682,12 @@
     $('game-stage').classList.add('hidden');
     $('game-list').classList.remove('hidden');
     const list = GAMES.filter(function (g) { return S.play && S.games[g.id]; });
-    $('game-list').innerHTML = '<div class="max-w-2xl mx-auto flex flex-col gap-3">' + (list.length ? list.map(function (g) {
+    $('game-list').innerHTML = '<div class="max-w-2xl mx-auto flex flex-col gap-3"><p id="games-closed" role="status" class="py-1 text-center text-base font-bold text-gray-700 empty:hidden"></p>' + (list.length ? list.map(function (g) {
       return '<button data-act="game" data-game="' + g.id + '" class="w-full text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center gap-4 active:scale-[0.99] transition-transform">' +
         '<span class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-2xl ' + g.color + '">' + ic(g.icon) + '</span>' +
         '<span class="flex-1 min-w-0"><span class="block font-extrabold text-gray-900 text-base leading-tight">' + g.name + '</span><span data-about class="block text-sm font-medium text-gray-500 mt-0.5 leading-snug">' + g.about + '</span></span>' +
         '<span class="text-sm text-gray-300">' + ic('chevron-right') + '</span></button>';
-    }).join('') : empty('No games are set up yet.', 'gamepad')) + '<p id="games-note" role="status" class="text-center text-sm font-medium text-gray-500"></p></div>';
+    }).join('') : empty('No games are set up yet.', 'gamepad')) + '<p id="games-note" role="status" class="text-center text-sm font-medium text-gray-500 empty:hidden"></p></div>';
     showGamesNote();
   }
   function loadGame(id, again) {
@@ -1887,8 +1920,8 @@
       else schedule();
     },
     'open-meds-due': function () { S.medTab = 'due'; S.medDate = ''; S.medSlot = ''; showView('meds'); },
-    'itin-scope': function (el) { S.itinScope = el.getAttribute('data-scope'); renderItin(); },
-    'itin-date': function (el) { S.itinDate = el.getAttribute('data-d'); renderItin(); },
+    'itin-scope': function (el) { S.itinScope = el.getAttribute('data-scope'); renderItin(); showNow(); },
+    'itin-date': function (el) { S.itinDate = el.getAttribute('data-d'); renderItin(); showNow(); },
     'med-tab': function (el) { S.medTab = el.getAttribute('data-tab'); renderMeds(); },
     'med-date': function (el) { S.medDate = el.getAttribute('data-d'); S.medSlot = currentSlot(S.medDate === today()); S.medPickAt = Date.now(); renderMeds(); },
     'med-slot': function (el) { S.medSlot = el.getAttribute('data-s'); S.medPickAt = Date.now(); renderMeds(); },
@@ -1954,7 +1987,8 @@
       checkForUpdate();
       shareIfDue();
       updateStatus();
-      if (S.ix) render(S.view); // clocks and "tonight" may have moved on
+      if (S.ix && S.view === 'itinerary' && away > 600000) showView('itinerary');
+      else if (S.ix) render(S.view); // clocks and "tonight" may have moved on
       if (S.outbox.length || Date.now() - Sync.lastTry > 10000) syncNow({ checkData: away > 60000 });
       else schedule();
     });
@@ -2034,7 +2068,7 @@
     const el = $('home-share');
     const bus = S.user && S.user.bus;
     if (!bus && !Share.on) { el.innerHTML = ''; return; }
-    let text = 'On trip days, sends roughly where Bus ' + bus + ' is while this app is open. Families won\'t see your name. Your phone may ask for permission the first few times.';
+    let text = 'On trip days, sends Mr. DiGaudio roughly where Bus ' + bus + ' is while this app is open. Families won\'t see your name. Your phone may ask for permission the first few times.';
     let tone = 'text-gray-500';
     if (Share.why === 'refused') {
       text = 'Your phone didn\'t allow it. Turn on location for this app in your phone\'s settings, then ' + (Share.on ? 'close the app and open it again.' : 'try again.');
@@ -2044,14 +2078,14 @@
     else if (Share.on && Share.why === 'lost') text = 'Couldn\'t find your location just now. It will try again.';
     else if (Share.on && S.bundle && !tripDay(today())) {
       const d = S.bundle.trip.dates;
-      text = d.length && today() < d[0] ? 'Ready. It starts sending on the first day of the trip.' : 'It only sends on trip days.';
+      text = d.length && today() < d[0] ? '' : 'It only sends on trip days.';
     }
     else if (Share.on && Share.spot) text = 'Waiting to send.';
     else if (Share.on && Share.last) text = 'Bus ' + bus + ' last sent ' + agoText(Share.last) + '.';
-    el.innerHTML = '<button data-act="share" role="switch" aria-checked="' + Share.on + '" aria-describedby="share-text" class="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 text-left">' +
-      '<span class="text-2xl text-blue-500">' + ic('map-location-dot') + '</span><span class="flex-1 text-base font-bold text-gray-700 leading-tight">Share my bus\'s location with Mr. DiGaudio</span>' +
+    el.innerHTML = '<button data-act="share" role="switch" aria-checked="' + Share.on + '" ' + (text ? 'aria-describedby="share-text" ' : '') + 'class="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 text-left">' +
+      '<span class="text-2xl text-blue-500">' + ic('map-location-dot') + '</span><span class="flex-1 text-base font-bold text-gray-700 leading-tight">Share my bus\'s location</span>' +
       '<span class="flex-shrink-0 w-12 h-7 rounded-full p-1 transition-colors ' + (Share.on ? 'bg-blue-600' : 'bg-gray-300') + '"><span class="block w-5 h-5 rounded-full bg-white shadow-sm transition-transform' + (Share.on ? ' translate-x-5' : '') + '"></span></span></button>' +
-      '<p id="share-text" class="mt-2 px-4 text-xs font-medium ' + tone + '">' + esc(text) + '</p>';
+      (text ? '<p id="share-text" class="mt-2 px-4 text-xs font-medium ' + tone + '">' + esc(text) + '</p>' : '');
   }
 
   // ------------------------------------------------------------ opening with no signal
@@ -2179,7 +2213,7 @@
       if (document.activeElement && document.activeElement.tagName === 'SELECT') return; // don't close an open picker
       foldMeds();
       updateBadges();
-      if (S.view === 'meds' || (S.view === 'checks' && S.checksMode === 'rooms')) render(S.view);
+      if (S.view === 'meds' || S.view === 'itinerary' || (S.view === 'checks' && S.checksMode === 'rooms')) render(S.view);
       else if (S.view === 'home') { renderQuick(); renderShare(); }
       shareIfDue();
     }, 30000);

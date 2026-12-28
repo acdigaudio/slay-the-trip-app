@@ -175,13 +175,22 @@
       if (!t) return;
       const start = t.exact ? t.at : Math.max(t.at, last + 0.25);
       last = start;
-      list.push({ time: e.time, vague: !t.exact, item: e.item, start: start, longest: t.exact ? 3 : 5, stop: stopFor(e.item) });
+      list.push({ event: e, time: e.time, vague: !t.exact, item: e.item, start: start, longest: t.exact ? 3 : 5, stop: stopFor(e.item) });
     });
     list.sort(function (a, b) { return a.start - b.start; });
     list.forEach(function (e, i) {
       e.end = Math.min(e.start + e.longest, i + 1 < list.length ? list[i + 1].start : 24);
     });
     return list;
+  }
+
+  /** When each of a day's events starts and ends, for the chaperone app's Itinerary. Two that start together both last until the next one. */
+  function times(events, day, bus) {
+    const list = schedule(events, day, bus);
+    return list.map(function (e) {
+      const after = list.filter(function (x) { return x.start > e.start; })[0];
+      return { event: e.event, start: e.start, end: Math.min(e.start + e.longest, after ? after.start : 24) };
+    });
   }
 
   // ------------------------------------------------------------ putting it together
@@ -307,7 +316,7 @@
   /** How long a message stays up, in milliseconds, so there's time to read it. */
   function readingTime(text) { return Math.min(9000, Math.max(5000, 2000 + String(text).length * 60)); }
 
-  const api = { build: build, readingTime: readingTime };
+  const api = { build: build, times: times, readingTime: readingTime };
   if (typeof module !== 'undefined') module.exports = Object.assign(api, { words: { HELLO, NIGHT, LATE, TIPS, PACKING, QUIET_TIP, HOME_AGAIN, STOPS, DC_FACTS } });
   else window.TripTicker = api;
 })();

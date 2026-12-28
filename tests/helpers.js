@@ -143,4 +143,12 @@ async function phone(browser, server, ok) {
   return c;
 }
 
-module.exports = { makeServer: makeServer, phone: phone, site: site, web: web };
+/** Whether the page has every game saved, ready to open with no signal. ids: like ['Trivia']. */
+function gamesSaved(p, ids) {
+  return p.evaluate(function (ids) {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try { return ids.every(function (id) { return !!Games.address(id); }); } finally { delete navigator.onLine; }
+  }, ids);
+}
+
+module.exports = { gamesSaved: gamesSaved, makeServer: makeServer, phone: phone, site: site, web: web };
