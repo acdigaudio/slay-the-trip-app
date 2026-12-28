@@ -1,4 +1,4 @@
-// Rebuilds the Tailwind part of each app's styles.css from the classes used in its index.html and app.js.
+// Rebuilds the Tailwind part of each app's styles.css from the classes used in its index.html and app.js, and shared/portal.js.
 // Run  npm install  once, then  npm run styles  after using a new class.
 const fs = require('fs');
 const os = require('os');
@@ -14,7 +14,7 @@ Object.keys(FONTS).forEach(function (app) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'styles-'));
   const at = function (f) { return path.join(tmp, f); };
   fs.writeFileSync(at('config.js'), 'module.exports = ' + JSON.stringify({
-    content: [path.join(dir, 'index.html'), path.join(dir, 'app.js')],
+    content: [path.join(dir, 'index.html'), path.join(dir, 'app.js'), path.join(dir, '..', 'shared', 'portal.js')],
     theme: { extend: { fontFamily: FONTS[app] ? { sans: [FONTS[app]].concat(fallback) } : {} } }
   }));
   fs.writeFileSync(at('in.css'), '@tailwind base;@tailwind components;@tailwind utilities;');

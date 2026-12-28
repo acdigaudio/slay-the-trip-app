@@ -40,22 +40,18 @@
 
     <div id="main-app" class="hidden opacity-0 transition-opacity duration-500">
         
-<header class="bg-white text-slate-800 shadow-sm sticky top-0 z-30 h-16 flex items-center justify-between px-4 border-b border-slate-200">
-            <div class="w-1/3 flex items-center">
-                <button id="manual-refresh-btn" data-do="manualRefresh" class="text-slate-500 p-1.5 rounded-full hover:bg-slate-100 transition-colors flex items-center justify-center" title="Refresh">
-                    <span id="manual-refresh-icon" class="material-symbols-outlined text-[20px]">sync</span>
-                </button>
+<header class="bg-white text-slate-800 shadow-sm sticky top-0 z-30 h-16 flex items-center justify-between px-2 border-b border-slate-200">
+            <div class="w-1/3 flex items-center gap-1">
+                <button id="battery-saver-btn" data-do="toggleBatterySaver" class="text-slate-500 text-2xl p-2.5 rounded-full transition-colors flex items-center justify-center" aria-label="Power saver" title="Power saver"><span class="material-symbols-outlined">energy_savings_leaf</span></button>
+                <div id="offline-badge" class="hidden bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow-sm backdrop-blur-sm">
+                    <span class="material-symbols-outlined text-[14px]">wifi_off</span>
+                </div>
             </div>
             <div class="w-1/3 flex justify-center">
                 <img src="logo.svg" alt="" class="h-10 object-contain">
             </div>
-            <div class="w-1/3 flex justify-end items-center gap-2">
-                <button id="battery-saver-btn" data-do="toggleBatterySaver" class="text-slate-500 p-1.5 rounded-full hover:bg-slate-100 transition-colors flex items-center justify-center" title="Toggle Battery Saver">
-                    <span class="material-symbols-outlined text-[20px]">energy_savings_leaf</span>
-                </button>
-                <div id="offline-badge" class="hidden bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow-sm backdrop-blur-sm">
-                    <span class="material-symbols-outlined text-[14px]">wifi_off</span>
-                </div>
+            <div class="w-1/3 flex justify-end">
+                <button id="manual-refresh-btn" data-do="manualRefresh" class="text-slate-500 text-2xl p-2.5 rounded-full transition-colors flex items-center justify-center" aria-label="Refresh" title="Refresh"><span id="manual-refresh-icon" class="material-symbols-outlined">sync</span></button>
             </div>
         </header>
 
@@ -134,76 +130,7 @@
                 <div id="itinerary-content" class="hidden pb-4"></div>
             </div>
 
-<div id="tab-games" class="tab-content hidden opacity-0 translate-y-4 transition-all duration-300 transform">
-    <div class="flex items-center justify-between gap-1 mb-6">
-        <div class="flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-3xl text-amber-500">sports_esports</span>
-            <h2 data-games-name class="text-lg font-extrabold tracking-tight leading-tight text-slate-900">Monumental Games</h2>
-        </div>
-        <!-- Sleek Leaderboard Trigger Button -->
-        <button data-do="openLeaderboardDrawer" class="bg-amber-50 border border-amber-200 text-amber-700 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition-all text-xs font-bold uppercase">
-            <span class="material-symbols-outlined text-sm">trophy</span> Leaderboards
-        </button>
-    </div>
-                <p id="games-closed" role="status" class="pb-4 text-center text-base font-bold text-slate-700 empty:hidden"></p>
-                <div class="flex flex-col gap-3 mb-6">
-<button data-do="launchGame" data-arg="Artsy Idler" data-arg2="Artsy" class="w-full text-left bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
-                            <div class="bg-indigo-100 text-indigo-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
-                                <span class="material-symbols-outlined text-2xl">palette</span>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <span class="block font-extrabold text-slate-900 text-base leading-tight">Artsy Idler</span>
-                                <span data-about class="block text-slate-500 text-sm font-medium mt-0.5 leading-snug">An Idle Tapper. Discover art elements & design principles without having to clean up any messy paint.</span>
-                            </div>
-                            <svg viewBox="0 0 320 512" class="h-3.5 shrink-0 fill-slate-300" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>
-                        </button>
-
-<button data-do="launchGame" data-arg="Artifact Investigator" data-arg2="Artifact" class="w-full text-left bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
-                            <div class="bg-emerald-100 text-emerald-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
-                                <span class="material-symbols-outlined text-2xl">travel_explore</span>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <span class="block font-extrabold text-slate-900 text-base leading-tight">Artifact Investigator</span>
-                                <span data-about class="block text-slate-500 text-sm font-medium mt-0.5 leading-snug">Can you match the historical treasure to its DC museum before running out of guesses?</span>
-                            </div>
-                            <svg viewBox="0 0 320 512" class="h-3.5 shrink-0 fill-slate-300" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>
-                        </button>
-
-<button data-do="launchGame" data-arg="DC Trivia" data-arg2="Trivia" class="w-full text-left bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
-                            <div class="bg-rose-100 text-rose-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
-                                <span class="material-symbols-outlined text-2xl">quiz</span>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <span class="block font-extrabold text-slate-900 text-base leading-tight">DC Trivia</span>
-                                <span data-about class="block text-slate-500 text-sm font-medium mt-0.5 leading-snug">The ultimate knowledge check. Show off your expertise on US History, DC, and facts about Hanover.</span>
-                            </div>
-                            <svg viewBox="0 0 320 512" class="h-3.5 shrink-0 fill-slate-300" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>
-                        </button>
-
-<button data-do="launchGame" data-arg="Wordly" data-arg2="Wordly" class="w-full text-left bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
-                            <div class="bg-amber-100 text-amber-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
-                                <span class="material-symbols-outlined text-2xl">match_word</span>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <span class="block font-extrabold text-slate-900 text-base leading-tight">Wordly</span>
-                                <span data-about class="block text-slate-500 text-sm font-medium mt-0.5 leading-snug">It’s like Wordle, but different. Guess the secret word in all three difficulties, new words each day.</span>
-                            </div>
-                            <svg viewBox="0 0 320 512" class="h-3.5 shrink-0 fill-slate-300" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>
-                        </button>
-
-<button data-do="launchGame" data-arg="The DC Trail" data-arg2="HMS2DC" class="w-full text-left bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm flex items-center gap-4 transition active:scale-[0.99]">
-                            <div class="bg-sky-100 text-sky-600 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
-                                <span class="material-symbols-outlined text-2xl">directions_bus</span>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <span class="block font-extrabold text-slate-900 text-base leading-tight">The DC Trail</span>
-                                <span data-about class="block text-slate-500 text-sm font-medium mt-0.5 leading-snug">Load the bus and hit the road from Hanover to DC. Budget your money and keep morale up to make it there and back.</span>
-                            </div>
-                            <svg viewBox="0 0 320 512" class="h-3.5 shrink-0 fill-slate-300" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>
-                        </button>
-                    <p id="games-note" role="status" class="text-center text-sm font-medium text-slate-500 empty:hidden"></p>
-                </div>
-            </div>
+<div id="tab-games" class="tab-content hidden opacity-0 translate-y-4 transition-all duration-300 transform"></div>
         </main>
 
         <nav class="fixed bottom-0 w-full max-w-md bg-white/90 backdrop-blur-md border-t border-slate-200/60 z-50 pb-safe shadow-[0_-8px_20px_-5px_rgba(0,0,0,0.05)]" style="left: 0; right: 0; margin: 0 auto;">
@@ -267,19 +194,7 @@
             <button data-do="closeLeaderboardDrawer" class="text-slate-400 hover:text-slate-700 bg-slate-100 rounded-full p-1.5"><span class="material-symbols-outlined text-xl">close</span></button>
         </div>
 
-<!-- Game Selector Chips (Horizontal Scrollable) -->
-<div class="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar border-b border-slate-100">
-    <button data-do="switchDrawerGame" data-arg="Artsy" id="chip-Artsy" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-indigo-600 text-white shadow-sm">Artsy</button>
-    <button data-do="switchDrawerGame" data-arg="Artifact" id="chip-Artifact" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Artifact</button>
-    <button data-do="switchDrawerGame" data-arg="Trivia" id="chip-Trivia" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Trivia</button>
-    
-    <button data-do="switchDrawerGame" data-arg="Wordly" id="chip-Wordly" class="game-chip shrink-0 px-4 py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider bg-slate-100 text-slate-600">Wordly</button>
-</div>
-
-        <!-- List Container -->
-        <div id="drawer-lb-list" class="space-y-2 max-h-[40vh] overflow-y-auto pr-1 no-scrollbar">
-            <!-- Dynamically populated rows go here -->
-        </div>
+        <div id="drawer-boards"></div>
     </div>
 </div>
 
@@ -324,6 +239,7 @@
     <script src="ticker.js"></script>
     <script src="health.js"></script>
     <script src="games.js"></script>
+    <script src="portal.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

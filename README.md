@@ -9,7 +9,7 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 | chaperone | The chaperone app |
 | student | The student app |
 | games | The five games, opened from either app |
-| shared | `ticker.js`: what the tickers on both Home screens say, and when. `health.js`: what each phone tells the dashboard. `games.js`: saves the games on the phone and sends the scores. |
+| shared | `ticker.js`: what the tickers on both Home screens say, and when. `health.js`: what each phone tells the dashboard. `games.js`: saves the games on the phone and sends the scores. `portal.js`: the games screen and leaderboards in both apps. |
 | tools, tests | For working on the apps. Not published. |
 
 ## How it works with no signal
