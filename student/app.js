@@ -13,6 +13,7 @@
  */
     const SERVER = String(window.PORTAL_SERVER || '').trim();
     const GAMES_NAME = 'Monumental Games'; // set by tools/build-brand.js
+    const APP_VERSION = '5.0'; // shown in App Info. Change it along with the What's new list in index.html
     const DATA_VERSION = 'v24'; // change this if the shape of the saved data changes
     let injectedKey = '';
     let studentData = {};
@@ -205,7 +206,7 @@
     }
 
     const isOpen = id => !document.getElementById(id).classList.contains('hidden');
-    const isBusy = () => isOpen('game-overlay') || isOpen('title-modal');
+    const isBusy = () => isOpen('game-overlay') || isOpen('title-modal') || isOpen('about-modal');
 
     // Signal is back. Everyone on a bus gets it at the same moment, so spread out.
     window.addEventListener('online', () => {
@@ -677,6 +678,14 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
     function openTitleModal() { document.getElementById('title-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('title-modal-content').classList.remove('translate-y-full'); }, 10); setTitleType(!studentData.currentTitle.root && (studentData.masterTitles.emojis || []).length ? 'emoji' : 'words'); }
     function closeTitleModal() { document.getElementById('title-modal-content').classList.add('translate-y-full'); setTimeout(() => { document.getElementById('title-modal').classList.add('hidden'); }, 300); }
     
+    function openAbout() {
+        document.getElementById('about-name').textContent = document.title;
+        document.getElementById('about-version').textContent = 'Version ' + APP_VERSION;
+        document.getElementById('about-modal').classList.remove('hidden');
+        setTimeout(() => { document.getElementById('about-modal-content').classList.remove('translate-y-full'); }, 10);
+    }
+    function closeAbout() { document.getElementById('about-modal-content').classList.add('translate-y-full'); setTimeout(() => { document.getElementById('about-modal').classList.add('hidden'); }, 300); }
+
     function saveTitle() {
         const btn = document.getElementById('save-title-btn');
         const pick = pickedTitle();
@@ -941,7 +950,7 @@ function closeLeaderboardDrawer() {
 /* ==========================================
  * TAPS
  * ========================================== */
-const ACTIONS = { closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setBoard, setTitleType, switchItineraryDay, switchTab, toggleBatterySaver, toggleItineraryView };
+const ACTIONS = { closeAbout, closeGame, closeLeaderboardDrawer, closeTitleModal, launchGame, manualRefresh, navigateToItineraryEvent, openAbout, openLeaderboardDrawer, openTitleModal, reloadPage, saveTitle, scrollToTop, setBoard, setTitleType, switchItineraryDay, switchTab, toggleBatterySaver, toggleItineraryView };
 function reloadPage() { location.reload(); }
 
 document.addEventListener('click', e => {

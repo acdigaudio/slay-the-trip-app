@@ -63,6 +63,13 @@ function makeServer(props) {
     const icon = document.querySelector('#nav-games .nav-icon').getBoundingClientRect();
     return document.fonts.check('24px "Material Symbols Outlined"') && icon.width < 40 && document.querySelector('header img').naturalWidth > 0;
   }));
+  await p.click('header [data-do=openAbout]');
+  await p.waitForTimeout(500);
+  ok('tapping the logo shows the version notes, even with no signal', /Monumental Student\s+Version \d+\.\d+[\s\S]*What's new[\s\S]*Credits/.test(await text(p, '#about-modal')));
+  await shot(p, 'about');
+  await p.click('#about-modal button[data-do=closeAbout]');
+  await p.waitForTimeout(500);
+  ok('and they close', !(await p.locator('#about-modal').isVisible()));
   const wide = await p.evaluate(function () {
     // An icon the font doesn't know shows as a word, much wider than it is tall.
     const names = new Set(['wifi_find', 'check_circle', 'error', 'refresh', 'clear_day', 'partly_cloudy_day', 'cloud', 'foggy', 'rainy', 'snowing', 'thunderstorm', 'schedule', 'restaurant', 'hotel', 'directions_bus', 'account_balance', 'palette', 'travel_explore', 'quiz', 'match_word', 'location_on', 'stars']);

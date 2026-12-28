@@ -48,7 +48,7 @@
                 </div>
             </div>
             <div class="w-1/3 flex justify-center">
-                <img src="logo.svg" alt="" class="h-10 object-contain">
+                <button data-do="openAbout" class="p-1 active:scale-95 transition-transform" aria-label="App info" title="App info"><img src="logo.svg" alt="" class="h-10 object-contain"></button>
             </div>
             <div class="w-1/3 flex justify-end">
                 <button id="manual-refresh-btn" data-do="manualRefresh" class="text-slate-500 text-2xl p-2.5 rounded-full transition-colors flex items-center justify-center" aria-label="Refresh" title="Refresh"><span id="manual-refresh-icon" class="material-symbols-outlined">sync</span></button>
@@ -176,6 +176,44 @@
                     <h4 class="font-extrabold text-slate-900 text-lg tracking-tight">Titles to earn</h4>
                     <p class="text-sm font-medium text-slate-500 mb-3">Play the games to unlock these. New ones can take about 5 minutes to show up.</p>
                     <div id="titles-to-earn" class="space-y-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- App info: tap the logo. Matches the chaperone app's (openAbout in its app.js). The version is APP_VERSION in app.js. -->
+    <div id="about-modal" class="fixed inset-0 z-[60] hidden">
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" data-do="closeAbout"></div>
+        <div class="absolute bottom-0 w-full max-w-md bg-white rounded-t-[32px] shadow-2xl p-6 pb-10 max-h-[88vh] overflow-y-auto overscroll-contain transition-transform transform translate-y-full" style="left: 0; right: 0; margin: 0 auto;" id="about-modal-content">
+            <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-6"></div>
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-extrabold text-slate-900 tracking-tight">App Info</h3>
+                <button data-do="closeAbout" aria-label="Close" class="text-slate-400 hover:text-slate-700 bg-slate-100 rounded-full p-1.5"><span class="material-symbols-outlined text-xl">close</span></button>
+            </div>
+            <div class="flex flex-col gap-4">
+                <div class="text-center">
+                    <img src="logo.svg" alt="" class="h-16 mx-auto mb-3">
+                    <p id="about-name" class="font-extrabold text-lg text-slate-900 leading-tight"></p>
+                    <p id="about-version" class="text-xs font-bold text-slate-400 mt-1"></p>
+                </div>
+                <div class="bg-blue-50 border border-blue-100 rounded-2xl p-4">
+                    <p class="font-extrabold text-blue-900 mb-2">What's new</p>
+                    <ul class="list-disc pl-4 space-y-1 text-blue-800 font-medium text-[13px] leading-snug">
+                        <li>Opens with no signal, once it's saved on your phone.</li>
+                        <li>The itinerary opens on today, marks what's happening now, and greys out what's done.</li>
+                        <li>Games work in dead zones: your scores wait on your phone and send themselves.</li>
+                        <li>Leaderboards for students and for buses.</li>
+                        <li>Earn new titles by playing the games. Some are secret, and some are emoji.</li>
+                        <li>Alerts are gone. We use the Remind app for those now.</li>
+                    </ul>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <p class="font-extrabold text-slate-800 mb-1">Credits</p>
+                    <p class="text-[13px] font-medium text-slate-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Google Material Symbols (SIL OFL 1.1).</p>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <p class="font-extrabold text-slate-800 mb-1">Support &amp; Feedback</p>
+                    <p class="text-[13px] font-medium text-slate-600 leading-relaxed">If something breaks, please let Mr. DiGaudio know so it can be fixed.</p>
                 </div>
             </div>
         </div>
