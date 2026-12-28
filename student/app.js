@@ -138,30 +138,24 @@
             showOfflineNote();
         }
 
-        const firstLoad = canRetry => loadPortalData(ok => {
-            if (ok) {
-                // Tells the dashboard this phone is ready, once it's had time to save the app.
-                const randomDelay = Math.floor(Math.random() * 20000) + 5000;
-                setTimeout(() => { callServer('logLogin').catch(() => {}); }, randomDelay);
-            } else if (canRetry && navigator.onLine !== false) {
-                // Google runs about 30 calls at once. If everyone opens together, try once more
-                // at a random moment, so the phones spread out.
-                setTimeout(() => firstLoad(false), 3000 + Math.random() * 7000);
-            } else if (!studentData.success) showRetryUI();
+        loadPortalData(ok => {
             // With saved data on the phone, keep showing it without a message.
+            if (!ok && !studentData.success && navigator.onLine === false) showRetryUI();
         });
-        firstLoad(true);
     };
 
     // Gets the latest trip data and shows it. Calls done(true) when it worked.
     // refresh is true for the refresh button, which also gets changes from the last two minutes.
     let lastLoadAt = 0;
     let lastLoadFailed = false;
+    let checkedIn = false;
     let games = {}; // each game's address, by name
     function loadPortalData(done, refresh = false) {
         lastLoadAt = Date.now();
+        clearTimeout(retryTimer);
         return callServer('load', { refresh: refresh }).then(payload => {
             lastLoadFailed = false;
+            retries = 0;
             if (!payload.student.success) {
                 // Not on the list any more, or a link that never worked. Only this link's data goes.
                 try { localStorage.removeItem('hms_local_student_' + DATA_VERSION + '_' + injectedKey); localStorage.removeItem('hms_local_student_titles_' + injectedKey); } catch(e) {}
@@ -190,12 +184,39 @@
             if (currentTab === 'itinerary' && changed) switchItineraryDay(currentItineraryDay);
             if (payload.ticker && !globalLeaderboardCache) globalLeaderboardCache = payload.ticker.leaderboards || null;
             buildTickerSlides(payload.ticker);
+            if (!checkedIn) {
+                // Tells the dashboard this phone is ready, once it's had time to save the app.
+                checkedIn = true;
+                setTimeout(() => { callServer('logLogin').catch(() => {}); }, 5000 + Math.random() * 20000);
+            }
             done(true);
         }).catch(err => {
             lastLoadFailed = true;
             showOfflineBadge(true);
+            retryLater();
             done(false);
         });
+    }
+
+    // Google runs about 30 scripts at once for all the apps together. If everyone opens at the same
+    // moment, some phones are turned away. They keep trying at random moments, so they spread out.
+    const RETRY_WAITS = [3, 10, 30, 90, 180]; // seconds, and up to twice that
+    let retryTimer = 0;
+    let retries = 0; // since the last load that worked, or since the student came back to the app
+    function retryLater() {
+        if (navigator.onLine === false) return; // the 'online' event below takes over
+        const more = retries < RETRY_WAITS.length;
+        if (!studentData.success && (retries > 0 || !more)) {
+            if (more) showRetryUI("Still Connecting", "Lots of people may be opening the app right now. Leave this open, and it will keep trying by itself.");
+            else showRetryUI();
+        }
+        if (!more) return;
+        const again = () => {
+            if (document.hidden) return; // coming back to the app loads it
+            if (isBusy()) { retryTimer = setTimeout(again, 15000); return; } // don't interrupt
+            loadPortalData(() => {});
+        };
+        retryTimer = setTimeout(again, RETRY_WAITS[retries++] * 1000 * (1 + Math.random()));
     }
 
     // This phone last used someone else's link.
@@ -211,6 +232,7 @@
     // Signal is back. Everyone on a bus gets it at the same moment, so spread out.
     window.addEventListener('online', () => {
         if (!lastLoadFailed) return;
+        retries = 0;
         setTimeout(() => { if (lastLoadFailed && !document.hidden && !isBusy()) loadPortalData(() => {}); }, Math.random() * 8000);
     });
     window.addEventListener('offline', () => { if (studentData.success) showOfflineBadge(true); });
@@ -223,6 +245,7 @@
         if (offline.stale) { location.reload(); return; }
         offline.opened = Date.now();
         checkForUpdate();
+        retries = 0;
         loadPortalData(() => {});
     });
 
@@ -264,6 +287,7 @@
         checkForUpdate(true);
         if(icon) icon.classList.add('animate-spin');
         if(btn) { btn.disabled = true; }
+        retries = 0;
         loadPortalData(ok => {
             showToast(ok ? "You're up to date!" : "Couldn't refresh. Check your signal and try again.", ok ? "success" : "error");
             if(icon) icon.classList.remove('animate-spin'); 

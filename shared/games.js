@@ -20,6 +20,7 @@ window.Games = (function () {
   const FRESH = 3 * 3600000;     // an app gets a game's data again after this long, or the next day
   const GIVE_UP = 14 * 86400000; // a score that couldn't be sent for this long
   const STOCK = 30;              // get more artifacts when fewer than this are left to play
+  const RETRY_WAITS = [10, 30, 90, 180]; // seconds, and up to twice that, before an app tries again to save games it couldn't
   const wait = ms => new Promise(go => setTimeout(go, ms));
 
   // ------------------------------------------------------------ the phone's storage
@@ -322,14 +323,25 @@ window.Games = (function () {
         if (!got || Date.now() - got.at > FRESH || new Date(got.at).toDateString() !== today) stale.push(id);
       }
       // Google runs about 30 calls at once, and everyone opens the app at breakfast. Opening the Games screen skips the wait.
-      if (stale.length && !app.rush) await Promise.race([wait(4000 + Math.random() * 50000), new Promise(go => { app.hurry = go; })]);
-      for (const id of stale) {
-        if (navigator.onLine === false) break;
-        try { await refresh(id, app.key, { ahead: true }); } catch (e) { /* not moved here yet, or no signal. Next time. */ }
-        await look();
+      const pause = ms => Promise.race([wait(ms), new Promise(go => { app.hurry = go; })]);
+      if (stale.length && !app.rush) await pause(4000 + Math.random() * 50000);
+      // Even so, some phones can be turned away. They try again for what's missing, at random moments.
+      let missing = stale;
+      let artifacts = true;
+      for (let tries = 0; ; tries++) {
+        const failed = [];
+        for (const id of missing) {
+          if (navigator.onLine === false) return; // app.checked stays, so the next time the app gets its data, this carries on
+          try { await refresh(id, app.key, { ahead: true }); } catch (e) { failed.push(id); }
+          await look();
+        }
+        missing = failed;
+        await send();
+        if (artifacts && app.ready.has('Artifact')) await stockUp(app.key, { ahead: true }).then(() => { artifacts = false; }, () => {});
+        if (!missing.length && !(artifacts && app.ready.has('Artifact'))) break;
+        if (tries === RETRY_WAITS.length) break;
+        await pause(RETRY_WAITS[tries] * 1000 * (1 + Math.random()));
       }
-      await send();
-      if (app.ready.has('Artifact')) await stockUp(app.key, { ahead: true }).catch(() => {});
       app.checked = Date.now();
     } finally {
       app.busy = app.rush = false;
