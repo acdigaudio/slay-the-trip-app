@@ -1615,14 +1615,19 @@
     Games.hurry();
   }
   /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
-  function saveGames() { return Games.start(S.play ? S.games : {}, S.play, showGamesNote); }
+  function saveGames() { return Games.start(S.play ? S.games : {}, S.play, showGamesNote).then(function () { return Games.setTrip(tripDates()); }); }
+  /** When the games are open. The switch and the demo day are in the student portal's Settings tab, and come with the scores. */
+  function tripDates() {
+    const set = S.scores && S.scores.trip || {};
+    return S.bundle && { dates: S.bundle.trip.dates, active: set.active === true, demoDay: set.demoDay || '' };
+  }
   function showGamesNote() {
     const note = $('games-note');
     if (note) Games.statusLine().then(function (text) {
       note.textContent = text;
       GAMES.forEach(function (g) {
         const about = document.querySelector('[data-game="' + g.id + '"] [data-about]');
-        if (about) about.textContent = Games.isPaused(g.id) ? 'Paused for now. Check back later.' : g.about;
+        if (about) about.textContent = Games.whyNot(g.id) || g.about;
       });
     });
   }
@@ -1662,6 +1667,7 @@
     $('game-stage').classList.remove('hidden');
     clearTimeout(Game.timer);
     const saved = Games.address(id);
+    if (!saved && Games.whyNot(id)) { gameMessage(Games.whyNot(id), false); return; } // the old page doesn't know
     if (!saved && navigator.onLine === false) { gameMessage('This game isn\'t on your phone yet. It needs a signal the first time.', true); return; }
     gameMessage('Opening ' + g.name + '…', false);
     Game.timer = setTimeout(function () { gameMessage('This is taking a while. Your signal may be weak.', true); }, 15000);

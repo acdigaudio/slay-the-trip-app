@@ -157,7 +157,7 @@ function setWordlyDiff(diff) {
         if (localStudentData) {
             try { cachedItinerary = JSON.parse(safeStorageGet('hms_itinerary')); } catch(e) {}
             try { games = JSON.parse(safeStorageGet('hms_games')) || {}; } catch(e) {}
-            Games.start(games, injectedKey, showGamesNote);
+            Games.start(games, injectedKey, showGamesNote).then(() => Games.setTrip(tripDates(studentData && studentData.settings)));
             try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); Health.note('Open the saved data', e); }
             try {
                 const ticker = JSON.parse(safeStorageGet('hms_ticker'));
@@ -207,7 +207,7 @@ function setWordlyDiff(diff) {
             safeStorageSet('hms_ticker', JSON.stringify(payload.ticker));
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
-            Games.start(games, injectedKey, showGamesNote).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
+            Games.start(games, injectedKey, showGamesNote).then(() => Games.setTrip(tripDates(payload.student.settings))).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
             showOfflineBadge(false);
             const shownBefore = JSON.stringify([studentData && studentData.bus, cachedItinerary]);
             cachedItinerary = payload.itinerary;
@@ -856,6 +856,15 @@ const style = getBusStyle(busNum, "bg-indigo-50 border-indigo-200 text-indigo-80
  * ========================================== */
 function loadGames() { Games.hurry(); }
 
+// When the games are open. See setTrip in shared/games.js.
+function tripDates(settings) {
+    if (!settings) return null;
+    const [y, m, d] = (settings.tripStart || '').split('-').map(Number);
+    const dates = settings.tripStart ? TRIP_DAYS.map((name, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10)) : [];
+    const demo = (settings.demoDay || '').trim();
+    return { dates, active: settings.tripActive !== false, demoDay: demo.charAt(0).toUpperCase() + demo.slice(1).toLowerCase() };
+}
+
 // The games are saved on the phone by shared/games.js.
 function showGamesNote() {
     Games.statusLine().then(text => {
@@ -863,7 +872,7 @@ function showGamesNote() {
         document.querySelectorAll('[data-do=launchGame]').forEach(button => {
             const about = button.querySelector('div:last-child > span:last-child');
             if (!about.dataset.text) about.dataset.text = about.textContent;
-            about.textContent = Games.isPaused(button.dataset.arg2) ? 'Paused for now. Check back later.' : about.dataset.text;
+            about.textContent = Games.whyNot(button.dataset.arg2) || about.dataset.text;
         });
     });
 }
@@ -871,6 +880,7 @@ function showGamesNote() {
 function launchGame(title, name) {
     const baseUrl = games[name] || '';
     const saved = Games.address(name);
+    if (!saved && Games.whyNot(name)) { showToast(Games.whyNot(name), "error"); return; } // the old page doesn't know
     if (baseUrl && !saved && navigator.onLine === false) { showToast("This game isn't on your phone yet. It needs a signal the first time.", "error"); return; }
     const overlay = document.getElementById('game-overlay');
     const iframe = document.getElementById('game-frame');

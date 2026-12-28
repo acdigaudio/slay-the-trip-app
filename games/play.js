@@ -4,7 +4,7 @@
  * A game's page has <html data-game="Wordly"> and, in its own script, calls Play.start({
  *   ready(data, recent)  takes the game's data from its script, and what the player did since (see shared/games.js).
  *                        Called again when newer data comes in, but never during a game.
- *   endless              true for a game with no end. If it's paused while someone plays, it stops there.
+ *   endless              true for a game with no end. If it's paused or the trip ends while someone plays, it stops there.
  *   screen()             what the start screen shows: { record: [[label, value]], note, buttons: [{ text, note, off, plain, go }] }
  * })
  * The page's <div id="play"> holds the start screen. Its <ul> has the rules.
@@ -36,7 +36,7 @@ window.Play = (function () {
   const rules = box.innerHTML;
   let game = null;
   let got = null;     // the game's data
-  let showing = '';   // loading, start, paused, result, problem, or '' while playing
+  let showing = '';   // loading, start, paused, closed, result, problem, or '' while playing
   let skew = 0;       // how far off this phone's clock is
 
   const escapeHtml = text => String(text == null ? '' : text).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -63,7 +63,7 @@ window.Play = (function () {
       el.className = 'play-button' + (b.plain ? ' plain' : '');
       el.disabled = !!b.off;
       el.innerHTML = '<span>' + escapeHtml(b.text) + '</span>' + (b.note ? '<small>' + escapeHtml(b.note) + '</small>' : '');
-      el.addEventListener('click', () => { if (kind !== 'paused' && got && Games.isPaused(id)) draw(); else if (b.go) b.go(); });
+      el.addEventListener('click', () => { if (kind !== 'paused' && got && !isOpen()) draw(); else if (b.go) b.go(); });
       list.appendChild(el);
     });
     box.hidden = false;
@@ -72,6 +72,13 @@ window.Play = (function () {
   }
 
   const table = rows => rows && rows.length ? '<dl>' + rows.map(r => '<div><dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(r[1]) + '</dd></div>').join('') + '</dl>' : '';
+
+  const isOpen = () => !Games.isPaused(id) && !Games.isClosed();
+  /** Draws the start screen again if the game was just paused, closed or opened. A round that's under way can be finished. */
+  function recheck() {
+    const waiting = showing === 'paused' || showing === 'closed';
+    if (got && (showing === '' ? game.endless && !isOpen() : showing === 'start' ? !isOpen() : waiting)) draw();
+  }
 
   /** The start screen. Also where a game goes when it's over. */
   async function home() {
@@ -86,6 +93,10 @@ window.Play = (function () {
       return;
     }
     const s = game.screen();
+    if (Games.isClosed()) {
+      show('closed', '<h2>Not open right now</h2><p class="play-note">' + escapeHtml(Games.closedText()) + '</p>' + table(s.record));
+      return;
+    }
     const first = String(got.name || '').trim().split(' ')[0];
     show('start', (first ? '<h2>Hi, ' + escapeHtml(first) + '!</h2>' : '') + (s.note ? '<p class="play-note">' + escapeHtml(s.note) + '</p>' : rules) + table(s.record), s.buttons);
   }
@@ -111,7 +122,7 @@ window.Play = (function () {
     if (!line || !got) return;
     const waiting = (await Games.recent(id, key)).filter(i => !i.sentAt && i.fn !== 'progress').length;
     line.textContent = waiting ? (navigator.onLine === false ? 'No signal. Your score is saved on this phone and will send itself later.' : 'Saved on this phone. Sending…')
-      : navigator.onLine === false && showing !== 'paused' ? 'No signal, but you can still play.' : '';
+      : navigator.onLine === false && showing === 'start' ? 'No signal, but you can still play.' : '';
   }
 
   // ------------------------------------------------------------ the game's data
@@ -122,7 +133,7 @@ window.Play = (function () {
   async function update() {
     const data = await Games.refresh(id, key);
     skew = await Games.kept('skew') || 0;
-    if (got && showing !== 'start' && showing !== 'paused') { fresher = data; return; }
+    if (got && !['start', 'paused', 'closed'].includes(showing)) { fresher = data; return; }
     await take(data);
     if (showing) draw(); // unless they pressed Start meanwhile
   }
@@ -140,7 +151,7 @@ window.Play = (function () {
     watchForCrash();
     Games.saveScreens();
     skew = await Games.kept('skew') || 0;
-    await Games.readPaused();
+    await Games.readRules();
     const saved = await Games.loaded(id, key);
     if (saved) { await take(saved); draw(); }
     else loading('Getting your game ready…');
@@ -182,7 +193,8 @@ window.Play = (function () {
 
   Games.onChange(showSaved);
   // A round that's under way can be finished.
-  Games.onPause(() => { if (got && (showing === 'start' || showing === 'paused' || (showing === '' && game.endless && Games.isPaused(id)))) draw(); });
+  Games.onPause(recheck);
+  setInterval(() => { if (!document.hidden) Games.readRules().then(recheck); }, 20000); // midnight, or news the app got meanwhile
   window.addEventListener('online', showSaved);
   window.addEventListener('offline', showSaved);
 
@@ -201,6 +213,6 @@ window.Play = (function () {
     call: (fn, args) => Games.post(id, key, fn, args).then(res => res.data),
     recent: () => Games.recent(id, key),
     isPlaying: () => showing === '',
-    now: now, date: date, day: day, escapeHtml: escapeHtml
+    isOpen: isOpen, tripDay: Games.tripDay, now: now, date: date, day: day, escapeHtml: escapeHtml
   };
 })();

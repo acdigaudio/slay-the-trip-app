@@ -215,7 +215,7 @@ function makeStudent() {
 
   await openGame('Artsy');
   await f.locator('.play-button').first().click();
-  await f.locator('#startStage').click();
+  ok('Artsy Idler starts with one screen, not two', !await f.locator('#stageIntro').isVisible());
   await f.locator('#flowerContainer').click();
   await p.waitForTimeout(300);
   ok('Artsy Idler plays, with its own fonts', await f.locator('#scoreDisplay').innerText() !== '0' && await inGame(async function () { await document.fonts.ready; return document.fonts.check('900 20px "Playfair Display"') && document.fonts.check('700 20px Outfit'); }));
@@ -398,6 +398,48 @@ function makeStudent() {
   await f.locator('.play-button', { hasText: 'Check again' }).click();
   ok('and carries on after', await until(async function () { return await f.locator('.play-start').count() === 1; }, 5000));
   await e.close();
+
+  // ---------------------------------------------------------------- closed outside the trip
+  clock = TUESDAY - 3 * DAY - Date.now(); // the Saturday before
+  const g = await newPhone();
+  await g.addInitScript(function () { const real = Date.now.bind(Date); Date.now = function () { return real() + Number(localStorage.getItem('test-shift') || 0); }; });
+  const office = makeStudent();
+  const settings = function (rows) { office.tabs.Settings = [['Trip Start Date', '6/7/2027']].concat(rows); office.mem.clear(); };
+  await g.route(function (u) { return u.href === 'https://script.google.com/macros/s/TEST/exec'; }, function (r) {
+    return g.down ? r.abort() : r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: office.post(r.request().postData()) });
+  });
+  const reopen = async function () { if (p && !p.isClosed()) await p.close(); p = await g.open(base + 'student/?k=' + ONE); await p.click('#nav-games'); await p.waitForTimeout(700); };
+  const look = async function (id) { f = p.frameLocator('#game-frame'); await p.click('[data-do=launchGame][data-arg2=' + id + ']'); await f.locator('.play-start, .play-closed').first().waitFor(); return card(); };
+  settings([['trip_active', 'FALSE']]);
+  await reopen();
+  ok('before the trip, the list says when the games open', await until(async function () { return /first day of the trip, Monday, June 7/.test(await tile('Artsy')) && /work without signal/.test(await note()); }), await tile('Artsy'));
+  await g.signal(false);
+  await reopen();
+  const shut = [];
+  for (const id of Object.keys(S)) { if (/Monday, June 7/.test(await look(id)) && !await f.locator('#play .play-button').count()) shut.push(id); if (id === 'Trivia') await shot(p, 'closed-Trivia'); await closeGame(); }
+  ok('all five games are closed, with no signal too', shut.length === 5, shut);
+  await p.evaluate(function (ms) { localStorage.setItem('test-shift', ms); }, 2 * DAY);
+  await reopen();
+  ok('they open by themselves on the first day, with no signal', /5 letters/.test(await look('Wordly')) && !/June 7/.test(await tile('Artsy')), await card());
+  await closeGame();
+  await p.evaluate(function (ms) { localStorage.setItem('test-shift', ms); }, 6 * DAY);
+  await reopen();
+  ok('and close after the last day', /The trip is over/.test(await look('Artifact')), await card());
+  await closeGame();
+  await p.evaluate(function () { localStorage.removeItem('test-shift'); });
+  await g.signal(true);
+  settings([['trip_active', 'TRUE'], ['demo day', 'wednesday']]);
+  await reopen();
+  await until(async function () { return !/June 7/.test(await tile('Artsy')); }, 5000);
+  await look('Wordly');
+  await f.locator('.play-button', { hasText: 'Easy' }).click();
+  ok('the switch opens them early, with the demo day\'s words', await inGame(function () { return word; }) === S.Wordly.run('PUZZLES.Wednesday.easy'));
+  await closeGame();
+  await look('Artsy');
+  await f.locator('.play-button').first().click();
+  await inGame(function () { return Games.setTrip({ dates: ['2027-06-07'], active: false, demoDay: '' }); });
+  ok('Artsy Idler stops where it is when the switch goes off', await until(async function () { return await f.locator('.play-closed').count() === 1; }, 3000));
+  await g.close();
 
   // ---------------------------------------------------------------- the scripts
   ok('a stranger gets nothing', S.Wordly.ask('9'.repeat(32), 'load').ok === false && !S.Wordly.ask('', 'load').data);

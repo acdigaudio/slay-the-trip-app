@@ -724,19 +724,19 @@ function triggerQuiz() {
 
   let chosenPerk = null;
 
-  // One line of story, and after a graduation, what it earned and a perk to pick.
+  // After a graduation: one line of story, what it earned and a perk to pick.
   // It stays until the player starts the stage, even if they close the game first.
   function showStageIntro() {
+      if (state.prestigeCount === 0) state.introPending = false; // saves from when the first stage had one
       const intro = document.getElementById('stageIntro');
       intro.classList.toggle('hidden', !state.introPending);
       intro.classList.toggle('flex', state.introPending);
       if (!state.introPending) return;
 
       const stage = getStage();
-      const graduated = state.prestigeCount > 0;
-      document.getElementById('introTitle').innerText = graduated ? stage.name : 'Artsy Idler';
+      document.getElementById('introTitle').innerText = stage.name;
       document.getElementById('introStory').innerText = stage.story;
-      document.getElementById('introReward').innerHTML = !graduated ? '' : `
+      document.getElementById('introReward').innerHTML = `
           <p class="text-sm bg-emerald-50 rounded-xl py-2 px-3 mt-4">You start with <b>${formatNumber(state.points)}</b> points from your sale, and everything now earns <b>${state.prestigeMultiplier}x</b>.</p>
           <h3 class="text-sm font-bold mt-4 mb-2">Pick a perk to keep</h3>
           <div class="grid grid-cols-3 gap-2">${graduationPerks.map(p => `
@@ -744,7 +744,7 @@ function triggerQuiz() {
                   <span class="block text-2xl">${p.icon}</span><span class="block text-xs font-bold leading-tight">${p.name}</span><span class="block text-xs text-stone-600 leading-tight mt-0.5">${p.desc}</span>
               </button>`).join('')}
           </div>`;
-      document.getElementById('startStage').disabled = graduated && !chosenPerk;
+      document.getElementById('startStage').disabled = !chosenPerk;
   }
 
   function choosePerk(id) { chosenPerk = id; showStageIntro(); }

@@ -449,6 +449,8 @@ function boardBus() {
     return;
   }
 
+  if (!Play.isOpen()) { Play.home(); return; } // paused, or the trip ended, since the last trip
+
   gameState.phase = 'leg1';
   gameState.distanceLeg = 0;
   gameState.runStartMs = Date.now();

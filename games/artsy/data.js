@@ -12,7 +12,7 @@
     quizCorrect: 0,
     challenge: { concept: '', marks: 0, done: false },
     perks: { tap: 0, idle: 0, spark: 0 }, // how many times each was picked at graduation
-    introPending: true,    // the stage's opening screen hasn't been closed yet
+    introPending: false,   // the stage's opening screen hasn't been closed yet. The first stage has none: the game's start screen is enough.
     buyers: null,          // names of the two buyers at the next show, picked when it opens
     currentTier: 0,
     prestigeMultiplier: 1.0,

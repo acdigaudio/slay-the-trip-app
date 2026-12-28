@@ -19,11 +19,10 @@ Play.start({
       .filter(s => !saved.has(s.date + s.difficulty)));
   },
   screen() {
-    const words = puzzles[Play.day()];
+    const words = puzzles[Play.tripDay()];
     return {
-      note: words ? '' : 'New words come out Monday through Thursday of the trip. Check back then!',
       record: mine.map(s => [s.day + ', ' + (LEVELS[s.difficulty] || s.difficulty), scoreText(s)]),
-      buttons: !words ? [] : Object.keys(LEVELS).map(l => {
+      buttons: Object.keys(LEVELS).map(l => {
         const played = mine.find(s => s.date === Play.date() && s.difficulty === l);
         return { text: LEVELS[l], note: played ? scoreText(played) : words[l].length + ' letters', off: !!played, go: () => startGame(l) };
       })
@@ -32,10 +31,8 @@ Play.start({
 });
 
 function startGame(l) {
-  const words = puzzles[Play.day()];
-  if (!words) { Play.home(); return; } // midnight passed
   level = l;
-  word = words[l];
+  word = puzzles[Play.tripDay()][l];
   guess = '';
   guesses = [];
   el('difficulty').textContent = LEVELS[l];
