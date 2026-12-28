@@ -1823,7 +1823,12 @@
   // ------------------------------------------------------------ taps
   const ACT = {
     nav: function (el) { showView(el.getAttribute('data-view')); },
-    refresh: function () { syncNow({ force: true }); },
+    refresh: function () {
+      syncNow({ force: true });
+      if (Offline.stale && S.view === 'home' && !Share.asking) { location.reload(); return; }
+      Offline.opened = Date.now();
+      checkForUpdate(true);
+    },
     eco: function () {
       S.prefs.eco = !S.prefs.eco;
       savePrefs();
@@ -1933,6 +1938,7 @@
       if (document.hidden) { Sync.hiddenAt = Date.now(); clearTimeout(Sync.timer); return; }
       const away = Date.now() - (Sync.hiddenAt || Date.now());
       if (Offline.stale && away > 300000 && !busyScreen()) { location.reload(); return; }
+      if (away > 60000) Offline.opened = Date.now();
       checkForUpdate();
       shareIfDue();
       updateStatus();
@@ -2037,12 +2043,17 @@
   }
 
   // ------------------------------------------------------------ opening with no signal
-  const Offline = { ready: false, failed: false, stale: false, reg: null, checked: Date.now() };
+  const Offline = { ready: false, failed: false, stale: false, reg: null, checked: Date.now(), opened: Date.now() };
   function setUpOffline() {
     if (!('serviceWorker' in navigator)) { Offline.failed = true; return; }
-    // A new version takes over by itself. This page keeps running the old one until it's next opened.
+    // A new version takes over by itself, but this page still runs the old one. If they only just
+    // opened the app or tapped refresh, switch now. Otherwise wait until they come back to it.
     const hadOne = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadOne) Offline.stale = true; });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadOne) return;
+      Offline.stale = true;
+      if (Date.now() - Offline.opened < 15000 && S.view === 'home' && !busyScreen() && !Share.asking) location.reload();
+    });
     navigator.serviceWorker.register('sw.js').then(function (reg) { Offline.reg = reg; })
       .catch(function (err) {
         if (hadOne) return; // already saved, just no signal to check for a new version
@@ -2052,8 +2063,9 @@
     navigator.serviceWorker.ready.then(function () { Offline.ready = true; Offline.failed = false; Health.checkVersion('chaperone'); renderOffline(); });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* the phone decides */ });
   }
-  function checkForUpdate() {
-    if (!Offline.reg || navigator.onLine === false || Date.now() - Offline.checked < 3600000) return;
+  /** An iPhone can keep the app open in the background for days, so opening it often doesn't load the page again. */
+  function checkForUpdate(now) {
+    if (!Offline.reg || navigator.onLine === false || (!now && Date.now() - Offline.checked < 300000)) return;
     Offline.checked = Date.now();
     Offline.reg.update().catch(function () { /* no signal */ });
   }

@@ -275,13 +275,25 @@ function makeServer() {
   // ---- a new version
   web.version = 'v2'; web.extra = '\nwindow.NEW_VERSION = true;';
   p = await c.open(home + '?k=' + PAT);
-  await p.waitForTimeout(1500);
+  const isNew = function (name) { return p.waitForFunction(function (n) { return window[n] === true; }, name, { timeout: 6000 }).then(function () { return true; }, function () { return false; }); };
+  ok('a new version shows the first time the app is opened', await isNew('NEW_VERSION'));
+  web.version = 'v3'; web.extra += '\nwindow.NEWER_VERSION = true;';
+  await p.waitForTimeout(500);
+  await p.click('[data-act=nav][data-view=roster]');
+  await p.click('[data-act=refresh]');
+  await p.waitForFunction(async function () { return (await caches.keys()).includes('chaperone-v3'); });
+  await p.waitForTimeout(800);
+  ok('it doesn\'t reload under someone using another screen', await p.evaluate(function () { return !window.NEWER_VERSION; }));
+  await p.click('[data-act=nav][data-view=home]');
+  await p.click('[data-act=refresh]');
+  ok('tapping refresh on Home brings it in', await isNew('NEWER_VERSION'));
+  await p.waitForTimeout(700);
   await p.close();
   await c.signal(false);
   p = await c.open(home + '?k=' + PAT);
-  ok('a new version arrives by the next open, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#me-name') === 'Pat Example');
+  ok('a new version arrives, and works with no signal', await p.evaluate(function () { return window.NEW_VERSION === true; }) && await text(p, '#me-name') === 'Pat Example');
   const copies = await p.evaluate(async function () { return (await caches.keys()).sort().join(); });
-  ok('old copies are cleaned up', copies === 'chaperone-v2,games-v2', copies);
+  ok('old copies are cleaned up', copies === 'chaperone-v3,games-v3', copies);
   await p.close();
   await c.close();
 
