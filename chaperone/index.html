@@ -102,9 +102,6 @@
       <img src="logo.svg" alt="App info" data-act="about" class="h-12 w-auto object-contain absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 select-none p-1 cursor-pointer active:scale-95 transition-transform" title="App info">
       <button id="btn-refresh" data-act="refresh" aria-label="Refresh" title="Refresh" class="text-slate-400 p-3 rounded-full transition-colors text-2xl"><i data-ic="rotate-right"></i></button>
     </div>
-    <button id="status" data-act="refresh" class="w-full h-7 flex items-center justify-center gap-2 text-[11px] font-bold border-t border-gray-100 text-slate-500 bg-slate-50/80">
-      <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-300"></span><span id="status-text">Connecting…</span>
-    </button>
   </header>
 
   <main class="px-4 pt-4 pb-nav max-w-2xl mx-auto">
@@ -125,6 +122,11 @@
       <button data-act="games-open" class="mt-3 w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-center gap-3 active:scale-95 transition-transform"><span class="text-2xl text-blue-500"><i data-ic="gamepad"></i></span><span class="text-base font-bold text-gray-700">Games</span></button>
       <div id="home-share" class="mt-6"></div>
       <div id="home-check" class="mt-8 text-center"></div>
+      <div class="text-center">
+        <button id="status" data-act="refresh" class="inline-flex items-center gap-2 text-sm font-bold text-gray-400 px-4 py-2">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-300"></span><span id="status-text">Connecting…</span>
+        </button>
+      </div>
       <p id="home-offline" class="mt-2 px-4 text-center text-xs font-medium text-slate-400"></p>
       <div class="mt-2 mb-4 text-center">
         <button data-act="signout" class="text-sm text-gray-400 font-bold hover:text-red-500 transition-colors px-4 py-2">Clear saved data on this phone</button>
@@ -133,7 +135,7 @@
 
     <!-- ROSTER -->
     <section id="view-roster" class="view">
-      <div class="sticky top-[93px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3">
+      <div class="sticky top-[65px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-3xl font-extrabold">Students</h2>
           <button data-act="open-checks" data-mode="headcount" class="bg-blue-50 text-blue-700 border border-blue-200 text-xs font-extrabold uppercase tracking-wider px-3 py-2 rounded-xl shadow-sm active:bg-blue-100 flex items-center gap-1.5">
@@ -161,7 +163,7 @@
 
     <!-- ITINERARY -->
     <section id="view-itinerary" class="view">
-      <div class="sticky top-[93px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200 mb-4">
+      <div class="sticky top-[65px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200 mb-4">
         <h2 class="text-3xl font-extrabold mb-3">Itinerary</h2>
         <div id="itin-dates" class="flex gap-2 overflow-x-auto scrollbar-none pb-1"></div>
         <div class="flex p-1 bg-gray-200 rounded-2xl mt-3">
@@ -180,7 +182,7 @@
 
     <!-- MEDS -->
     <section id="view-meds" class="view">
-      <div class="sticky top-[93px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200">
+      <div class="sticky top-[65px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200">
         <div class="flex bg-gray-200/80 p-1 rounded-xl mb-3">
           <button data-act="med-tab" data-tab="due" class="seg flex-1 py-2 text-xs font-extrabold uppercase tracking-wider rounded-lg">Due</button>
           <button data-act="med-tab" data-tab="prn" class="seg flex-1 py-2 text-xs font-extrabold uppercase tracking-wider rounded-lg">PRN</button>
@@ -202,7 +204,7 @@
 
     <!-- CHECKS: headcount and room checks -->
     <section id="view-checks" class="view">
-      <div class="sticky top-[93px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200 mb-4">
+      <div class="sticky top-[65px] z-20 bg-[#f3f4f6]/95 backdrop-blur-sm -mx-4 px-4 pt-1 pb-3 border-b border-gray-200 mb-4">
         <h2 id="checks-title" class="text-3xl font-extrabold mb-3">Roll Call</h2>
         <div class="flex p-1 bg-gray-200 rounded-2xl">
           <button data-act="checks-mode" data-mode="headcount" class="seg flex-1 py-2 text-sm font-bold rounded-xl">Headcount</button>
