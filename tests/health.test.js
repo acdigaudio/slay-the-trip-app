@@ -110,7 +110,7 @@ function game(app) {
   s = chaperone();
   const c = await helpers.phone(browser, s, ok);
   let page = await c.open('http://localhost:' + site.address().port + '/chaperone/?k=' + PAT);
-  await page.waitForFunction(function () { return /Opens without signal/.test(document.getElementById('home-offline').textContent); }, null, { timeout: 8000 }).catch(function () {});
+  await page.waitForFunction(function () { return /Saved on this phone/.test(document.getElementById('home-offline').textContent); }, null, { timeout: 8000 }).catch(function () {});
   await c.signal(false);
   await page.evaluate(function () { window.Health.note('On the screen', new Error('It broke in the museum')); window.Health.note('On the screen', new Error('It broke in the museum')); });
   await page.close();

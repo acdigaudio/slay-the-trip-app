@@ -105,7 +105,8 @@ function makeStudent() {
   let p = await c.open(base + 'student/?k=' + ONE);
   await p.click('#nav-games');
   const note = function () { return p.locator('#games-note').innerText(); };
-  ok('the Games screen says when the games are saved', await until(async function () { return /work without signal/.test(await note()); }), await note());
+  const saved = function () { return helpers.gamesSaved(p, ['Artsy', 'Artifact', 'Trivia', 'Wordly', 'HMS2DC']); };
+  ok('the games are saved, and the Games screen says nothing about it', await until(saved) && await note() === '', await note());
   await shot(p, 'student-games');
   const photos = function () { return p.evaluate(async function () { return (await (await caches.open('photos-games')).keys()).length; }); };
   ok('the artifacts\' photos are saved', await until(async function () { return await photos() >= 40; }, 20000), await photos());
@@ -302,7 +303,7 @@ function makeStudent() {
   await p.close();
   p = await d.open(base + 'student/?k=' + ONE);
   await p.click('#nav-games');
-  await until(async function () { return /work without signal/.test(await note()); });
+  await until(saved);
   await openGame('Artsy');
   ok('Artsy Idler carries on from the save on the sheet', await inGame(function () { return state.prestigeCount; }) === 4);
   await closeGame();
@@ -355,7 +356,7 @@ function makeStudent() {
   const pause = function (g, on, list) { S[g].props.PAUSED_GAMES = on ? g : ''; if (list) portal.props.PAUSED_GAMES = on ? g : ''; };
   p = await e.open(base + 'student/?k=' + ONE);
   await p.click('#nav-games');
-  await until(async function () { return /work without signal/.test(await note()); });
+  await until(saved);
   const tile = function (g) { return p.locator('[data-do=launchGame][data-arg2=' + g + ']').innerText(); };
   const open2 = async function (g) { f = p.frameLocator('#game-frame'); await p.click('[data-do=launchGame][data-arg2=' + g + ']'); await f.locator('#play .play-button').first().waitFor(); };
   pause('Wordly', true, true);
@@ -412,7 +413,10 @@ function makeStudent() {
   const look = async function (id) { f = p.frameLocator('#game-frame'); await p.click('[data-do=launchGame][data-arg2=' + id + ']'); await f.locator('.play-start, .play-closed').first().waitFor(); return card(); };
   settings([['trip_active', 'FALSE']]);
   await reopen();
-  ok('before the trip, the list says when the games open', await until(async function () { return /first day of the trip, Monday, June 7/.test(await tile('Artsy')) && /work without signal/.test(await note()); }), await tile('Artsy'));
+  const closed = function () { return p.locator('#games-closed').innerText(); };
+  ok('before the trip, a line above the games says when they open', await until(saved) && await closed() === 'Games open on the first day of the trip, Monday, June 7.', await closed());
+  ok('and each game keeps its own description', /An Idle Tapper/.test(await tile('Artsy')), await tile('Artsy'));
+  await shot(p, 'student-closed');
   await g.signal(false);
   await reopen();
   const shut = [];
@@ -420,7 +424,7 @@ function makeStudent() {
   ok('all five games are closed, with no signal too', shut.length === 5, shut);
   await p.evaluate(function (ms) { localStorage.setItem('test-shift', ms); }, 2 * DAY);
   await reopen();
-  ok('they open by themselves on the first day, with no signal', /5 letters/.test(await look('Wordly')) && !/June 7/.test(await tile('Artsy')), await card());
+  ok('they open by themselves on the first day, with no signal', /5 letters/.test(await look('Wordly')) && await closed() === '', await card());
   await closeGame();
   await p.evaluate(function (ms) { localStorage.setItem('test-shift', ms); }, 6 * DAY);
   await reopen();
@@ -430,7 +434,7 @@ function makeStudent() {
   await g.signal(true);
   settings([['trip_active', 'TRUE'], ['demo day', 'wednesday']]);
   await reopen();
-  await until(async function () { return !/June 7/.test(await tile('Artsy')); }, 5000);
+  await until(async function () { return await closed() === ''; }, 5000);
   await look('Wordly');
   await f.locator('.play-button', { hasText: 'Easy' }).click();
   ok('the switch opens them early, with the demo day\'s words', await inGame(function () { return word; }) === S.Wordly.run('PUZZLES.Wednesday.easy'));

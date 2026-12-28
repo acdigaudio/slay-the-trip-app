@@ -869,10 +869,11 @@ function tripDates(settings) {
 function showGamesNote() {
     Games.statusLine().then(text => {
         document.getElementById('games-note').textContent = text;
+        document.getElementById('games-closed').textContent = Games.isClosed() ? Games.closedText() : '';
         document.querySelectorAll('[data-do=launchGame]').forEach(button => {
-            const about = button.querySelector('div:last-child > span:last-child');
+            const about = button.querySelector('[data-about]');
             if (!about.dataset.text) about.dataset.text = about.textContent;
-            about.textContent = Games.whyNot(button.dataset.arg2) || about.dataset.text;
+            about.textContent = !Games.isClosed() && Games.whyNot(button.dataset.arg2) || about.dataset.text; // paused
         });
     });
 }

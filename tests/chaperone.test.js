@@ -55,8 +55,11 @@ function makeServer() {
   let c = await helpers.phone(browser, s, ok);
   let p = await c.open(home + '?k=' + PAT);
   ok('opens with the trip data', await text(p, '#me-name') === 'Pat Example');
-  await p.waitForFunction(function () { return /Opens without signal/.test(document.getElementById('home-offline').textContent); }, null, { timeout: 8000 }).catch(function () {});
-  ok('says it is saved', /Opens without signal/.test(await text(p, '#home-offline')), await text(p, '#home-offline'));
+  await p.waitForFunction(function () { return /Saved on this phone/.test(document.getElementById('home-offline').textContent); }, null, { timeout: 8000 }).catch(function () {});
+  ok('says it is saved', (await text(p, '#home-offline')).trim() === 'Saved on this phone.', await text(p, '#home-offline'));
+  ok('the notes at the bottom of Home share one font and size', await p.evaluate(function () {
+    return new Set(['#home-check button', '#status', '#home-offline', '[data-act=signout]'].map(function (q) { const c = getComputedStyle(document.querySelector(q)); return [c.fontFamily, c.fontSize, c.fontWeight, c.color].join(); })).size === 1;
+  }));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/online.png', fullPage: true });
   await p.waitForTimeout(500);
   await p.close();
@@ -105,13 +108,17 @@ function makeServer() {
   // ---- games
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
   ok('only games with an address are listed', await p.locator('[data-act=game]').count() === 1);
+  await p.waitForFunction(function () { return document.getElementById('games-closed').textContent; }, null, { timeout: 5000 }).catch(function () {});
+  ok('a line above the games says when they open', await text(p, '#games-closed') === 'Games open on the first day of the trip, Tuesday, June 1.', await text(p, '#games-closed'));
+  ok('and the game keeps its own description', /US history/.test(await text(p, '[data-about]')));
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/chaperone-games-closed.png' });
   await p.click('[data-act=game]');
   ok('games are closed before the trip', /first day of the trip, Tuesday, June 1/.test(await text(p, '#game-loading')));
   s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; // where the switch is
   await p.close();
   p = await c.open(home + '?k=' + PAT);
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
-  await p.waitForFunction(function () { return !/June 1/.test(document.querySelector('[data-about]').textContent); }, null, { timeout: 5000 });
+  await p.waitForFunction(function () { return !document.getElementById('games-closed').textContent; }, null, { timeout: 5000 });
   await p.click('[data-act=game]');
   await p.waitForTimeout(500);
   ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
@@ -123,11 +130,10 @@ function makeServer() {
     return JSON.stringify({ ok: true, now: Date.now(), name: 'Pat Example', data: { days: {}, mine: [], board: [] } });
   } };
   // Opening the Games screen asks again. The app may still be busy with the try that failed.
-  await p.waitForFunction(function () {
-    if (/Games work without signal/.test(document.getElementById('games-note').textContent)) return true;
-    document.querySelector('[data-act=games-close]').click();
-    document.querySelector('[data-act=games-open]').click();
-  }, null, { timeout: 15000, polling: 1000 });
+  for (let i = 0; i < 15 && !await helpers.gamesSaved(p, ['Trivia']); i++) {
+    await p.evaluate(function () { document.querySelector('[data-act=games-close]').click(); document.querySelector('[data-act=games-open]').click(); });
+    await p.waitForTimeout(1000);
+  }
   await p.click('[data-act=game]');
   await p.waitForTimeout(500);
   const hosted = new URL(await p.evaluate(function () { return document.getElementById('game-frame').src; }));
@@ -230,6 +236,35 @@ function makeServer() {
   await c.signal(true);
   await p.close();
 
+  // ---- the itinerary follows the clock
+  const plans = s.tabs.Itinerary.slice();
+  [['8:00 AM', 'Breakfast', 'All'], ['9:00 AM', 'Zoo', 'All'], ['9:30 AM', 'Other bus stop', '2'], ['12:00 PM', 'Lunch', '1'], ['12:00 PM', 'Other lunch', '2'], ['1:00 PM', 'Capitol', 'All'], ['Evening', 'Dance', 'All'], ['TBD', 'Surprise', 'All']]
+    .forEach(function (r, i) { s.tabs.Itinerary[i + 1] = ['6/2/2027', r[0], r[1], 'Meet by the front doors.', '', r[2]]; });
+  s.tabs.Itinerary.unshift(s.tabs.Itinerary.shift(), ['6/1/2027', '9:00 AM', 'Drive to DC', '', '', 'All']);
+  const clockAt = async function (iso) { setClock(iso); s.expire(); p = await c.newPage(); p.on('pageerror', function (e) { ok('no page errors', false, e.message); }); await p.clock.install({ time: new Date(iso) }); await p.goto(home + '?k=' + PAT); await p.waitForFunction(function () { return document.getElementById('status-text').textContent.indexOf('Up to date') === 0; }); await p.click('[data-act=nav][data-view=itinerary]'); };
+  const states = function () { return p.evaluate(function () { return Array.from(document.querySelectorAll('#itin-list > div'), function (d) { return d.querySelector('h4').textContent + ':' + d.dataset.state; }).join(); }); };
+  await clockAt('2027-06-02T12:30:00-04:00');
+  ok('it opens on today, with what\'s over, on now and next', await states() === 'Breakfast:past,Zoo:past,Lunch:now,Capitol:next,Dance:next,Surprise:', await states());
+  const gap = function () { return p.evaluate(function () { return Math.round(document.querySelector('#itin-list [data-state=now]').getBoundingClientRect().top - document.querySelector('#view-itinerary .sticky').getBoundingClientRect().bottom); }); };
+  await p.clock.runFor(500);
+  ok('and scrolls to what\'s on now', await p.evaluate(function () { return window.scrollY; }) > 100 && await gap() >= 0 && await gap() < 40, await gap());
+  if (process.env.SHOTS) { await p.evaluate(function () { window.scrollBy(0, -150); document.getAnimations().forEach(function (a) { a.finish && a.effect.getTiming().iterations === 1 && a.finish(); }); }); await p.screenshot({ path: process.env.SHOTS + '/chaperone-itinerary-now.png' }); }
+  await p.click('[data-act=itin-scope][data-scope=all]');
+  ok('another bus\'s events end by that bus\'s own plan', /Zoo:past,Other bus stop:past,Lunch:now,Other lunch:now,Capitol:next/.test(await states()), await states());
+  await p.click('[data-act=itin-scope][data-scope=mybus]');
+  setClock('2027-06-02T13:01:00-04:00');
+  await p.clock.runFor(31 * 60000);
+  await p.waitForFunction(function () { return document.querySelector('#itin-list [data-state=now] h4').textContent === 'Capitol'; }, null, { timeout: 5000 }).catch(function () {});
+  ok('it moves on by itself', /Lunch:past,Capitol:now/.test(await states()), await states());
+  await p.click('[data-act=itin-date]');
+  ok('days gone by are all greyed out', await states() === 'Drive to DC:past', await states());
+  await p.click('[data-act=nav][data-view=roster]');
+  await p.click('[data-act=nav][data-view=itinerary]');
+  ok('coming back opens today again', /Capitol:now/.test(await states()), await states());
+  await p.close();
+  s.tabs.Itinerary.splice(0, s.tabs.Itinerary.length, ...plans);
+  s.run('Date.now = realNow'); s.expire();
+
   // ---- sharing the bus's location
   const spots = function () { return Array.from(s.mem.keys()).filter(function (k) { return k.indexOf('spot_') === 0; }).map(function (k) { return JSON.parse(s.mem.get(k)); }); };
   const share = function (want) { // waits for the words under the switch
@@ -245,7 +280,8 @@ function makeServer() {
   await c.setGeolocation({ latitude: 38.88934, longitude: -77.05021, accuracy: 20 });
   let from = s.posts.length;
   await p.click('[data-act=share]');
-  ok('before the trip it says it\'s ready', await share('Ready. It starts') && await isOn());
+  await p.locator('#share-text').waitFor({ state: 'detached', timeout: 5000 }).catch(function () {});
+  ok('before the trip it only shows that it\'s on', await isOn() && await p.locator('#share-text').count() === 0);
   await p.waitForTimeout(800);
   ok('and sends nothing', !s.posts.slice(from).some(function (b) { return /38\.8/.test(b); }) && !spots().length);
   await p.close();
