@@ -39,7 +39,7 @@ function chaperone() {
   });
 }
 function game(app) {
-  return start(app, {}, { PLAYER_SHEET_ID: 'ROSTER' }, { ROSTER: {
+  return start(app, {}, {}, { ROSTER: {
     Students: [['Student Name', 'Email', 'Key'], ['Test One', 'one@example.org', ONE], ['Test Two', 'two@example.org', TWO]],
     Chaperones: [['Name', 'Email', 'Key'], ['Pat Example', 'pat@example.org', PAT]]
   } });
