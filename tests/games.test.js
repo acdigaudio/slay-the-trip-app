@@ -341,6 +341,60 @@ function makeStudent() {
   ok('but not after closing it normally', await p.evaluate(function () { return localStorage.getItem('open-Artsy') === null; }));
   await d.close();
 
+  // ---------------------------------------------------------------- paused from the dashboard
+  clock += DAY; // Thursday, so there's a new Trivia
+  const e = await newPhone();
+  const portal = makeStudent();
+  await e.route(function (u) { return u.href === 'https://script.google.com/macros/s/TEST/exec'; }, function (r) {
+    return e.down ? r.abort() : r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: portal.post(r.request().postData()) });
+  });
+  const pause = function (g, on, list) { S[g].props.PAUSED_GAMES = on ? g : ''; if (list) portal.props.PAUSED_GAMES = on ? g : ''; };
+  p = await e.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  await until(async function () { return /work without signal/.test(await note()); });
+  const tile = function (g) { return p.locator('[data-do=launchGame][data-arg2=' + g + ']').innerText(); };
+  const open2 = async function (g) { f = p.frameLocator('#game-frame'); await p.click('[data-do=launchGame][data-arg2=' + g + ']'); await f.locator('#play .play-button').first().waitFor(); };
+  pause('Wordly', true, true);
+  await p.close();
+  p = await e.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  ok('a paused game says so on the list, and the others don\'t', await until(async function () { return /Paused for now/.test(await tile('Wordly')); }, 5000) && !/Paused/.test(await tile('Trivia')), await tile('Wordly'));
+  await e.signal(false);
+  await open2('Wordly');
+  ok('it stays paused with no signal', /Paused for now/.test(await card()) && await f.locator('.play-button', { hasText: 'Easy' }).count() === 0, await card());
+  await shot(p, 'paused-Wordly');
+  await e.signal(true);
+  await f.locator('.play-button', { hasText: 'Check again' }).click();
+  await p.waitForTimeout(1500);
+  ok('checking again keeps it paused', /Paused for now/.test(await card()));
+  pause('Wordly', false, true);
+  await f.locator('.play-button', { hasText: 'Check again' }).click();
+  ok('and opens it once it\'s back', await until(async function () { return await f.locator('.play-button', { hasText: 'Hard' }).count() === 1; }, 5000), await card());
+  await closeGame();
+  ok('the list hears about it too', await until(async function () { return !/Paused/.test(await tile('Wordly')); }, 3000));
+  await open2('Trivia');
+  await f.locator('.play-button', { hasText: 'Start' }).click();
+  pause('Trivia', true);
+  for (let i = 1; i < 4; i++) { await f.locator('.choice', { hasText: 'Right' }).click(); await f.locator('.sheet.open').waitFor(); await p.waitForTimeout(350); await f.locator('#next').click(); }
+  await f.locator('.play-result').waitFor();
+  ok('a round that\'s under way can be finished', /3 of 3/.test(await card()));
+  await until(function () { return S.Trivia.posts.some(function (b) { return /"fn":"save"/.test(b); }); }, 5000);
+  await p.waitForTimeout(500);
+  await f.locator('.play-button', { hasText: 'Done' }).click();
+  ok('and then it\'s paused', await until(async function () { return /Paused for now/.test(await card()); }, 3000), await card());
+  await closeGame();
+  pause('Trivia', false);
+  await open2('Artsy');
+  await f.locator('.play-button').first().click();
+  pause('Artsy', true);
+  await inGame(function () { state.totalClicks++; autoSaveGame(); });
+  ok('Artsy Idler has no end, so it stops where it is', await until(async function () { return await f.locator('.play-paused').count() === 1; }, 5000));
+  ok('the old page says so too', /Paused for now/.test(S.Artsy.page({ k: ONE })));
+  pause('Artsy', false);
+  await f.locator('.play-button', { hasText: 'Check again' }).click();
+  ok('and carries on after', await until(async function () { return await f.locator('.play-start').count() === 1; }, 5000));
+  await e.close();
+
   // ---------------------------------------------------------------- the scripts
   ok('a stranger gets nothing', S.Wordly.ask('9'.repeat(32), 'load').ok === false && !S.Wordly.ask('', 'load').data);
   ok('junk gets an error', JSON.parse(S.Wordly.post('{')).ok === false && S.Wordly.ask(ONE, 'toString').ok === false);

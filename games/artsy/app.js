@@ -785,6 +785,7 @@ function triggerQuiz() {
   Play.actions({ choosePerk, upgradeAbilityBtn, useBrush, toggleDesign, toggleStyle, usePaint, chooseLook, likeArt, likeLightboxArt, openAuctionGalleryDrawer, closeAuctionGalleryDrawer });
 
   Play.start({
+    endless: true,
     ready(data, recent) {
       sheetPieces = data.mine;
       mergeCloudSave(data.save, recent);

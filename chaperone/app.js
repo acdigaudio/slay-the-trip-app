@@ -322,7 +322,7 @@
     if (res.tz && res.tz !== S.tz) { S.tz = res.tz; resetFormatters(); }
     const userChanged = !S.user || !res.user || JSON.stringify(S.user) !== JSON.stringify(res.user);
     S.user = res.user;
-    if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; saveGames().then(Games.prepare); }
+    if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; saveGames().then(function () { return Games.setPaused(res.paused); }).then(Games.prepare); }
     if (res.scores) S.scores = res.scores;
     S.lastOk = nowMs();
 
@@ -1618,7 +1618,13 @@
   function saveGames() { return Games.start(S.play ? S.games : {}, S.play, showGamesNote); }
   function showGamesNote() {
     const note = $('games-note');
-    if (note) Games.statusLine().then(function (text) { note.textContent = text; });
+    if (note) Games.statusLine().then(function (text) {
+      note.textContent = text;
+      GAMES.forEach(function (g) {
+        const about = document.querySelector('[data-game="' + g.id + '"] [data-about]');
+        if (about) about.textContent = Games.isPaused(g.id) ? 'Paused for now. Check back later.' : g.about;
+      });
+    });
   }
   function closeGames() {
     stopGame();
@@ -1641,7 +1647,7 @@
     $('game-list').innerHTML = '<div class="max-w-2xl mx-auto flex flex-col gap-3">' + (list.length ? list.map(function (g) {
       return '<button data-act="game" data-game="' + g.id + '" class="w-full text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center gap-4 active:scale-[0.99] transition-transform">' +
         '<span class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-2xl ' + g.color + '">' + ic(g.icon) + '</span>' +
-        '<span class="flex-1 min-w-0"><span class="block font-extrabold text-gray-900 text-base leading-tight">' + g.name + '</span><span class="block text-sm font-medium text-gray-500 mt-0.5 leading-snug">' + g.about + '</span></span>' +
+        '<span class="flex-1 min-w-0"><span class="block font-extrabold text-gray-900 text-base leading-tight">' + g.name + '</span><span data-about class="block text-sm font-medium text-gray-500 mt-0.5 leading-snug">' + g.about + '</span></span>' +
         '<span class="text-sm text-gray-300">' + ic('chevron-right') + '</span></button>';
     }).join('') : empty('No games are set up yet.', 'gamepad')) + '<p id="games-note" role="status" class="text-center text-sm font-medium text-gray-500"></p></div>';
     showGamesNote();
@@ -1740,7 +1746,7 @@
       '<li>Meds: who\'s due now on your bus, PRN with "last given", a week grid, and Undo.</li>' +
       '<li>Room checks update on everyone\'s phone by themselves.</li>' +
       '<li>Give a Title: reward a student with a title for their app.</li>' +
-      '<li>Share your bus\'s location with families: a switch at the bottom of Home, off until you turn it on.</li>' +
+      '<li>Share your bus\'s location with Mr. DiGaudio: a switch at the bottom of Home, off until you turn it on.</li>' +
       '<li>Alerts are gone. We use the Remind app for those now.</li></ul></div>';
     h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
     h += '<div class="bg-slate-50 border border-slate-200 rounded-2xl p-4"><p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">' + ic('bug', 'text-slate-400') + ' Support &amp; Feedback</p><p class="text-[13px] font-medium text-slate-600 leading-relaxed mb-3">If something breaks, please let me know so I can fix it.</p>' +
@@ -2037,7 +2043,7 @@
     else if (Share.on && Share.spot) text = 'Waiting to send.';
     else if (Share.on && Share.last) text = 'Bus ' + bus + ' last sent ' + agoText(Share.last) + '.';
     el.innerHTML = '<button data-act="share" role="switch" aria-checked="' + Share.on + '" aria-describedby="share-text" class="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 text-left">' +
-      '<span class="text-2xl text-blue-500">' + ic('map-location-dot') + '</span><span class="flex-1 text-base font-bold text-gray-700 leading-tight">Share my bus\'s location with families</span>' +
+      '<span class="text-2xl text-blue-500">' + ic('map-location-dot') + '</span><span class="flex-1 text-base font-bold text-gray-700 leading-tight">Share my bus\'s location with Mr. DiGaudio</span>' +
       '<span class="flex-shrink-0 w-12 h-7 rounded-full p-1 transition-colors ' + (Share.on ? 'bg-blue-600' : 'bg-gray-300') + '"><span class="block w-5 h-5 rounded-full bg-white shadow-sm transition-transform' + (Share.on ? ' translate-x-5' : '') + '"></span></span></button>' +
       '<p id="share-text" class="mt-2 px-4 text-xs font-medium ' + tone + '">' + esc(text) + '</p>';
   }

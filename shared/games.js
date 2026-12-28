@@ -89,6 +89,7 @@ window.Games = (function () {
         body: JSON.stringify({ k: key, fn: fn, args: args || {}, ahead: !!options.ahead, health: report })
       });
       const res = await r.json();
+      if (res && 'paused' in res) await notePaused(id, res.paused === true);
       if (!res || !res.ok) throw Object.assign(new Error(res && res.msg || 'The server had a problem.'), { fromServer: true });
       if (report && IN_GAME) Health.sent(report);
       const skew = res.now - Date.now();
@@ -112,6 +113,29 @@ window.Games = (function () {
       if (i.game === id && i.key === key && i.sentAt && i.sentAt < started) await dropItem(i.id); // now part of the data
     }
     return got;
+  }
+
+  // ------------------------------------------------------------ paused games
+  // Mr. DiGaudio can pause a game from his dashboard. Each app hears which ones when it gets
+  // its own data, and a game hears about itself in every answer. The phone remembers, so a
+  // paused game stays paused with no signal. Scores from before the pause still send.
+  let paused = new Set();
+  const pauseListeners = [];
+  const readPaused = async () => { paused = new Set(await kept('paused') || []); return paused; };
+
+  /** list: every paused game, such as ['Wordly']. */
+  async function setPaused(list) {
+    if (!Array.isArray(list)) return; // an older script that doesn't say
+    const before = await readPaused();
+    if (list.length === before.size && list.every(id => before.has(id))) return;
+    paused = new Set(list);
+    await keep('paused', list);
+    pauseListeners.forEach(f => f());
+    app.screen();
+  }
+  async function notePaused(id, on) {
+    const now = await readPaused();
+    if (now.has(id) !== on) await setPaused(Array.from(now).filter(g => g !== id).concat(on ? id : []));
   }
 
   // ------------------------------------------------------------ scores on their way to the sheet
@@ -230,6 +254,7 @@ window.Games = (function () {
   async function look() {
     for (const id of Object.keys(FOLDERS)) if (app.servers[id] && await loaded(id, app.key)) app.ready.add(id);
     app.screens = await isSwReady();
+    await readPaused();
     app.screen();
   }
 
@@ -288,6 +313,7 @@ window.Games = (function () {
 
   /** One line for the Games screen. */
   async function statusLine() {
+    await readPaused(); // a game on this phone may have heard something newer
     const all = Object.keys(FOLDERS).filter(id => app.servers[id]);
     if (!all.length) return '';
     const waiting = await countWaiting();
@@ -298,9 +324,10 @@ window.Games = (function () {
 
   return {
     start: start, prepare: prepare, hurry: hurry, address: address, statusLine: statusLine,
+    setPaused: setPaused, readPaused: readPaused, isPaused: id => paused.has(id),
     // for the games
     loaded: loaded, refresh: refresh, post: post, add: add, recent: recent, send: send, kept: kept, saveScreens: saveScreens,
     stock: stock, saveStock: saveStock, stockUp: stockUp, hasPhoto: hasPhoto,
-    onChange: f => { listeners.push(f); }
+    onChange: f => { listeners.push(f); }, onPause: f => { pauseListeners.push(f); }
   };
 })();
