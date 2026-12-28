@@ -1,0 +1,18 @@
+# Quick checks on every pull request, and before anything is published to phones.
+# The full tests need the private slay-the-trip repo, so they run there.
+name: Checks
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every script can be read
+        run: |
+          for f in $(git ls-files '*.js'); do node --check "$f" || exit 1; done
+      - run: node tests/ticker.test.js
