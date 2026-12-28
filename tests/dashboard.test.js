@@ -120,6 +120,22 @@ async function buttons(browser) {
   ok('and links to it', /query=38\.897,-77\.03$/.test(await p.locator('a', { hasText: 'Open in Maps' }).first().getAttribute('href')));
   ok('the map never says whose phone', !/Pat|Sam|Kim/.test(JSON.stringify(s.ctx.getBusMap())));
 
+  // An ordinary day, long before the trip
+  const mem = apps.CHAPERONE.mem, kept = new Map(mem);
+  Array.from(mem.keys()).filter(function (k) { return /^spot_/.test(k); }).forEach(function (k) { mem.delete(k); });
+  mem.set('b_ptr', mem.get('b_ptr').replace(/"days":\[[^\]]*\]/, '"days":[]'));
+  await p.click('#refresh');
+  ok('with no spots, the map still shows and says when pins come', await p.waitForFunction(function () { return /Pins will show here on trip days/.test(document.body.innerText); }, null, { timeout: 5000 }).then(function () { return true; }, function () { return false; }) && await p.locator('img.map').count() === 1 && /Bus 1\s*No spot yet/.test(await main()), (await main()).slice(0, 700));
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/dashboard-nospots.png' });
+  await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  const post = apps.CHAPERONE.post;
+  apps.CHAPERONE.post = function () { return '<h1>Busy</h1>'; };
+  await p.click('#refresh');
+  ok('and when the chaperone app is down, it says why', await p.waitForFunction(function () { return /didn't say where the buses are: No answer/.test(document.body.innerText); }, null, { timeout: 5000 }).then(function () { return true; }, function () { return false; }) && await p.locator('img.map').count() === 1);
+  await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  apps.CHAPERONE.post = post;
+  mem.clear(); kept.forEach(function (v, k) { mem.set(k, v); });
+
   const find = async function (name) { await p.fill('#search', name); return p.locator('.line', { hasText: name }).last(); };
   const says = async function (re, ms) { return p.waitForFunction(function (src) { return new RegExp(src).test(document.querySelector('main').innerText); }, re.source, { timeout: ms || 5000 }).then(function () { return true; }, function () { return false; }); };
   let row = await find('Ana Example');
