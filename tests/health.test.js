@@ -34,8 +34,7 @@ function chaperone() {
   return start('Chaperone', {
     Students: [['Student Name', 'Gender', 'Room #', 'Bus #'], ['Test Student One', 'F', '101', '1']],
     Chaperones: [['Name', 'Email', 'Key', 'Role'], ['Pat Example', 'pat@example.org', PAT, 'Nurse']],
-    Itinerary: [['Date', 'Time', 'Item'], ['6/1/2027', '9:00 AM', 'Zoo']],
-    Config: [['Setting', 'Value'], ['Trip Start Date', '6/1/2027']]
+    Itinerary: [['Date', 'Time', 'Item'], ['6/1/2027', '9:00 AM', 'Zoo']]
   });
 }
 function game(app) {
@@ -53,8 +52,8 @@ function game(app) {
 
   // ---- a game
   let s = game('Wordly');
-  const save = function (key, level) { return s.ctx.saveWinToSheet(key, level, 3); };
-  ok('a score still saves', save(ONE, 'easy').success === true && s.tabs.Scores.length === 2);
+  const save = function (key, level) { return JSON.parse(s.post(JSON.stringify({ k: key, fn: 'save', args: { difficulty: level, guesses: 3 } }))).ok; };
+  ok('a score still saves', save(ONE, 'easy') === true && s.tabs.Scores.length === 2);
   ok('the first note is written right away', s.rows('Seen: Wordly').length === 1 && s.rows('Seen: Wordly')[0][0] === 'Test One', s.dash);
   save(TWO, 'easy'); save(ONE, 'hard'); save(ONE, 'medium');
   ok('later notes wait, so the spreadsheet is left alone', s.rows('Seen: Wordly').length === 1 && s.rows('Run Times').length === 1);
@@ -67,7 +66,7 @@ function game(app) {
   s = game('Wordly');
   save(ONE, 'easy'); // uses up the first write
   s.ctx.openTable_ = function () { throw new Error('Sheet is broken for bob@example.org ' + ONE); };
-  ok('the player gets the usual answer', save(ONE, 'hard').success === false);
+  ok('the player gets the usual answer', save(ONE, 'hard') === false);
   save(TWO, 'hard'); save(TWO, 'hard');
   s.write();
   let p = s.rows('Problems');
@@ -76,8 +75,7 @@ function game(app) {
   ok('a problem the app caught counts as a failed run', s.rows('Run Times').some(function (r) { return r[6] === 3; }), s.rows('Run Times'));
 
   s = game('DCTrivia');
-  let said = '';
-  try { s.ctx.getUserStatus('Monday', 'f'.repeat(32)); } catch (e) { said = e.message; }
+  const said = JSON.parse(s.post(JSON.stringify({ k: 'f'.repeat(32), fn: 'load' }))).msg;
   s.write();
   p = s.rows('Problems');
   ok('an unknown link is noted once and still refused', /from your portal/.test(said) && p.length === 1 && p[0][2] === 'Bad link', [said, p]);
@@ -86,7 +84,7 @@ function game(app) {
   s = game('Wordly');
   const real = s.ctx.SpreadsheetApp.openById;
   s.ctx.SpreadsheetApp.openById = function (id) { if (id === s.dashId) throw new Error('no access'); return real(id); };
-  ok('the app works when the dashboard sheet is broken', save(ONE, 'easy').success === true);
+  ok('the app works when the dashboard sheet is broken', save(ONE, 'easy') === true);
   s.ctx.SpreadsheetApp.openById = real;
   s.write();
   ok('and nothing was lost', s.rows('Seen: Wordly').length === 1 && s.rows('Run Times')[0][3] === 1, s.dash);

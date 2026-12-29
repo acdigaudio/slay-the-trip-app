@@ -21,7 +21,8 @@ const students = ['Ana Example', 'Ben Example', 'Cam Example', 'Dee Example', 'E
 const mail = function (n) { return n.split(' ')[0].toLowerCase() + '@example.org'; };
 
 function makeServer(tabs) {
-  const s = helpers.makeServer('Dashboard', tabs, { Artsy: 'https://script.google.com/macros/s/ARTSY/exec', Wordly: 'https://script.google.com/macros/s/WORDLY/exec' });
+  const s = helpers.makeServer('Dashboard', tabs, {});
+  Object.assign(s.trip, { start: '6/7/2027', on: 'No', Artsy: 'https://script.google.com/macros/s/ARTSY/exec', Wordly: 'https://script.google.com/macros/s/WORDLY/exec' });
   s.addBook(s.run('PEOPLE_SHEETS.sorter'), {
     Girls: [['Student Name', 'Email', 'Key']].concat(students.map(function (n) { return [n, mail(n), '9'.repeat(32)]; })), Boys: [['Student Name', 'Email', 'Key']]
   });
@@ -88,11 +89,12 @@ async function buttons(browser) {
   const apps = {
     STUDENT: helpers.makeServer('Student', portalTabs, { APP_URL: 'https://app.test/student/' }, book),
     CHAPERONE: helpers.makeServer('Chaperone', {
-      Chaperones: chaperones, Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']],
-      Config: [['Setting', 'Value'], ['Trip Start Date', Number(today[1]) + '/' + Number(today[2]) + '/' + today[0]]], Itinerary: [['Date', 'Time', 'Bus', 'Item']]
+      Chaperones: chaperones, Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #', 'Allergy/Food Restriction'], ['Ana Example', '', '1', '101', '']],
+      Itinerary: [['Date', 'Time', 'Bus', 'Item']]
     }, { APP_URL: 'https://app.test/chaperone/' }, book),
     WORDLY: helpers.makeServer('Wordly', {}, {}, book)
   };
+  apps.CHAPERONE.trip.start = Number(today[1]) + '/' + Number(today[2]) + '/' + today[0];
   const sent = [];
   const answer = function (q) {
     const app = apps[/s\/(\w+)\/exec/.exec(q.url)[1]];
@@ -209,31 +211,21 @@ async function buttons(browser) {
   await p.close();
 }
 
-/** The trip settings card, and the button that makes the tab. */
+/** The trip settings card. */
 async function settings(browser) {
   const s = makeServer({});
-  const roster = {};
-  const portal = { Settings: [['trip_active', false], ['Demo Day', 'monday'], ['Trip Start Date', new Date('2027-06-07T04:00:00Z')]] };
-  s.addBook(s.rosterId, roster);
-  s.addBook(s.run('STUDENT_SHEET_ID'), portal);
   const p = await open(browser, s);
   const card = p.locator('h2', { hasText: 'Trip settings' }).locator('+ .card');
-  ok('offers to make the Settings tab', /no Settings tab yet/.test(await card.innerText()));
-  await card.locator('button').click();
-  await p.waitForFunction(function () { return /The settings look right/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
-  const value = function (row) { return (roster.Settings || []).filter(function (r) { return r[0] === row; }).map(function (r) { return r[1]; })[0]; };
-  ok('it starts with what the apps used', value('Trip start date') === '6/7/2027' && value('Trip days') === 4 && value('Trip on') === 'No' && value('Demo day') === 'Monday' && value('Support email') === '' && /ARTSY\/exec/.test(value('Artsy Idler address')), roster);
-  ok('and the card says it looks right', /The settings look right/.test(await card.innerText()), await card.innerText());
+  ok('the card says the settings look right', /The settings look right/.test(await card.innerText()), await card.innerText());
   if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/settings.png' });
-
-  roster.Settings.forEach(function (r) { if (r[0] === 'Trip start date') r[1] = '6/8/2027'; if (r[0] === 'Trip on') r[1] = 'maybe'; });
-  s.ctx.makeSettings();
-  ok('pressing it again changes nothing', value('Trip start date') === '6/8/2027');
+  Object.assign(s.trip, { start: '6/8/2027', on: 'maybe' });
   await p.locator('#refresh').click();
   await p.waitForFunction(function () { return /isn't a Monday/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
   ok('it says what\'s wrong', /isn't a Monday/.test(await card.innerText()) && /"Trip on" can't be used/.test(await card.innerText()), await card.innerText());
-  s.user = 'someone@example.org';
-  ok('nobody else can make the tab', (function () { try { s.ctx.makeSettings(); return false; } catch (e) { return /only for its owner/.test(e.message); } })());
+  s.addBook(s.rosterId, {});
+  await p.locator('#refresh').click();
+  await p.waitForFunction(function () { return /has no Settings tab/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
+  ok('or that the tab is gone', /has no Settings tab/.test(await card.innerText()), await card.innerText());
   await p.close();
 }
 

@@ -895,31 +895,15 @@ const PORTAL_PARTS = {
 document.getElementById('tab-games').innerHTML = Portal.heading(PORTAL_PARTS, GAMES_NAME, 'data-do="openLeaderboardDrawer"') + Portal.list(PORTAL_PARTS, () => true);
 
 function launchGame(title, name) {
-    const baseUrl = games[name] || '';
-    const saved = Games.address(name);
-    if (!saved && Games.whyNot(name)) { showToast(Games.whyNot(name), "error"); return; } // the old page doesn't know
-    if (baseUrl && !saved && navigator.onLine === false) { showToast("This game isn't on your phone yet. It needs a signal the first time.", "error"); return; }
-    const overlay = document.getElementById('game-overlay');
-    const iframe = document.getElementById('game-frame');
-    
-    document.getElementById('game-overlay-title').innerText = title;
-    
-    if (saved) {
-        iframe.src = saved;
-    } else if (baseUrl) { // the game's page in Apps Script, until this phone has saved the game
-        // Determine whether to use '?' or '&' based on the base URL
-        const separator = baseUrl.includes('?') ? '&' : '?';
-        
-        // Construct the magic link with the student's key
-        const magicUrl = `${baseUrl}${separator}k=${encodeURIComponent(injectedKey)}`;
-        
-        // Load the authenticated URL into the iframe
-        iframe.src = magicUrl;
-    } else {
-        showToast("This game is locked or coming soon!", "success");
-        return; 
+    const address = Games.address(name);
+    if (!address) {
+        if (!games[name]) showToast("This game is locked or coming soon!", "success");
+        else showToast(Games.whyNot(name) || "This game isn't on your phone yet. It needs a signal the first time.", "error");
+        return;
     }
-    
+    const overlay = document.getElementById('game-overlay');
+    document.getElementById('game-overlay-title').innerText = title;
+    document.getElementById('game-frame').src = address;
     overlay.classList.remove('hidden');
     setTimeout(() => {
         overlay.classList.remove('translate-y-full');

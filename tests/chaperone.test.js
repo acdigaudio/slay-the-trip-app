@@ -18,22 +18,22 @@ const ok = function (name, pass, extra) {
 // ---------------------------------------------------------------- a made-up spreadsheet
 function makeServer() {
   const tabs = {
-    Students: [['Student Name', 'Gender', 'Room #', 'Bus #', 'Chaperone', 'Allergy/Food Restriction', 'Medications'],
-      ['Test Student One', 'F', '101', '1', 'Pat Example', 'Peanuts', 'TRUE'],
-      ['Test Student Two', 'F', '101', '1', 'Pat Example', '', 'FALSE'],
-      ['Zoë Test', 'M', '102', '2', 'Sam Example', '', 'FALSE']],
-    Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus #', 'Phone'],
+    Students: [['Student Name', 'Gender', 'Room #', 'Bus #', 'Chaperone', 'Allergy/Food Restriction'],
+      ['Test Student One', 'F', '101', '1', 'Pat Example', 'Peanuts'],
+      ['Test Student Two', 'F', '101', '1', 'Pat Example', ''],
+      ['Zoë Test', 'M', '102', '2', 'Sam Example', '']],
+    Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus Override', 'Phone'],
       ['Pat Example', 'pat@example.org', PAT, 'Nurse', '1', '555-0100'],
       ['Sam Example', 'sam@example.org', SAM, 'Chaperone', '2', '555-0101']],
     Medications: [['Student Name', 'Medication', 'Dose', 'Time'], ['Test Student One', 'Testamine', '5 mg', 'PRN']],
     'Emergency Contacts': [['Name', 'Phone Number'], ['Front Desk', '555-0199']],
     Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #'], ['6/1/2027', '9:00 AM', 'Zoo', '', '', 'All']],
-    Config: [['Setting', 'Value'], ['Trip Start Date', '6/1/2027']]
+    Config: [['Setting', 'Value']]
   };
-  const s = helpers.makeServer('Chaperone', tabs, { Trivia: 'https://script.google.com/macros/s/GAME/exec' }, { STUDENTPORTAL: {
-    Students: [['Student Name', 'Email', 'Bus #'], ['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']],
-    Settings: [['trip_active', 'TRUE'], ['demo day', 'monday']]
-  } });
+  const s = helpers.makeServer('Chaperone', tabs, {}, { STUDENTPORTAL: {} });
+  Object.assign(s.trip, { start: '6/1/2027', on: 'Yes', demoDay: 'monday', Trivia: 'https://script.google.com/macros/s/GAME/exec' });
+  // More players than the app's own list has. people.test.js checks how they're read.
+  s.ctx.readPlayers_ = function () { return [['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']].map(function (p) { return { name: p[0], email: p[1], bus: p[2] }; }); };
   helpers.addScores(s, [
       ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
       ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, '']]);
@@ -122,11 +122,11 @@ function makeServer() {
   await p.waitForFunction(function () { return !document.getElementById('games-closed').textContent; }, null, { timeout: 5000 });
   await p.click('[data-act=game]');
   await p.waitForTimeout(500);
-  ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
+  ok('a game opens inside the app, and says so if its script doesn\'t answer', await p.frameLocator('#game-frame').locator('.play-problem', { hasText: 'Try again' }).waitFor({ timeout: 8000 }).then(function () { return true; }, function () { return false; }) && !await p.locator('#game-loading').isVisible());
   const gameKey = new URL(await p.getAttribute('#game-frame', 'src')).searchParams.get('k');
   ok('the game gets the play key, not the chaperone\'s own', gameKey === s.ctx.playKey_(PAT) && gameKey !== PAT, gameKey);
   const asked = [];
-  c.servers[new URL(await p.getAttribute('#game-frame', 'src')).href.split('?')[0]] = { post: function (b) {
+  c.servers[s.trip.Trivia] = { post: function (b) {
     asked.push(JSON.parse(b).k);
     return JSON.stringify({ ok: true, now: Date.now(), name: 'Pat Example', data: { days: {}, mine: [], board: [] } });
   } };
@@ -138,7 +138,7 @@ function makeServer() {
   await p.click('[data-act=game]');
   await p.waitForTimeout(500);
   const hosted = new URL(await p.evaluate(function () { return document.getElementById('game-frame').src; }));
-  ok('once its script answers, the game opens from this site, still with the play key', /\/games\/trivia\/$/.test(hosted.pathname) && hosted.searchParams.get('k') === gameKey && asked.length > 0 && asked.every(function (k) { return k === gameKey; }), hosted.href);
+  ok('once its script answers, the game opens, still with the play key', /\/games\/trivia\/$/.test(hosted.pathname) && hosted.searchParams.get('k') === gameKey && asked.length > 0 && asked.every(function (k) { return k === gameKey; }), hosted.href);
   await p.close();
   delete s.props.STUDENT_SHEET_ID; s.mem.delete('scores'); s.mem.delete('scores_busy');
 
@@ -245,7 +245,7 @@ function makeServer() {
   await p.click('[data-act=board][data-v=Trivia]');
   await p.locator('[data-scores] .font-extrabold', { hasText: 'Pat Example' }).waitFor({ timeout: 5000 }).catch(function () {});
   const board = async function () { return (await text(p, '#boards [data-scores]')).replace(/\s+/g, ' '); };
-  ok('the leaderboards show players, chaperones too, with names as text', /1 Test <b>One<\/b> 1 40 pts 2 Pat Example 1 35 pts 3 Test Two 2 30 pts 4 Test Three/i.test(await board()), await board());
+  ok('the leaderboards show players, chaperones too, with names as text', /1 Test <b>One<\/b> 1 TIRED STUDENT 40 pts 2 Pat Example 1 35 pts 3 Test Two 2 TIRED STUDENT 30 pts 4 Test Three/i.test(await board()), await board());
   if (process.env.SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOTS + '/chaperone-boards.png' }); }
   await p.click('[data-act=board][data-v=buses]');
   ok('buses count students only', /1 bus 2 2 active players 50 total pts 2 bus 1 1 active player 40/i.test(await board()), await board());

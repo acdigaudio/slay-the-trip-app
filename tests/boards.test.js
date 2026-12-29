@@ -17,10 +17,10 @@ const BUSES = [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Current Adje
   ['One', 'one@example.org', key(1), '101', '1', 'Tired', 'Student', ''], ['Two', 'two@example.org', key(2), '101', '2', 'Tired', 'Student', ''], ['Three', 'three@example.org', key(3), '102', '2', 'Tired', 'Student', '']];
 
 function start(app) {
-  const plan = [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'From the old copy', '', '']];
+  const plan = [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Wake up', '', '']];
   const s = app === 'Student'
-    ? helpers.makeServer('Student', { Students: BUSES.map(function (r) { return r.slice(); }), 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', '', ''], ['Student', 'Root', '', '']], Itinerary: plan, Log_Titles: [['When']] }, { APP_URL: 'https://app.test/student/' })
-    : helpers.makeServer('Chaperone', { Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus #'], ['Pat', 'pat@example.org', key(9), 'Nurse', '1']], Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']], Itinerary: plan }, { STUDENT_SHEET_ID: 'PORTAL' }, { PORTAL: { Students: BUSES } });
+    ? helpers.makeServer('Student', { Students: BUSES.map(function (r) { return r.slice(); }), 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', '', ''], ['Student', 'Root', '', '']], Log_Titles: [['When']] }, { APP_URL: 'https://app.test/student/' })
+    : helpers.makeServer('Chaperone', { Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus Override'], ['Pat', 'pat@example.org', key(9), 'Nurse', '1']], Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']], Itinerary: plan }, { STUDENT_SHEET_ID: 'PORTAL' }, { PORTAL: {} });
   s.noted = [];
   s.ctx.problem_ = function (where, what) { s.noted.push(where + ': ' + (what && what.message || what)); };
   s.id = function (game) { return s.run('SCORE_SHEETS.' + game); };
@@ -29,7 +29,7 @@ function start(app) {
   s.addBook(s.id('Artsy'), { Scores: [['Time', 'Name', 'Email', 'Score', 'Title'], ['', 'One', 'one@example.org', 5e6, 'Toast'], ['', 'One', 'one@example.org', 7e6, 'Dread']] });
   s.addBook(s.id('Wordly'), { Scores: [head, row(1, 'one@example.org', 4, 'easy'), row(2, 'one@example.org', 'X', 'easy'), row(3, 'one@example.org', 3, 'Easy'), row(1, 'two@example.org', 2, 'easy'), row(1, 'one@example.org', 5, 'hard')] });
   if (app === 'Chaperone') s.addBook(s.run('PEOPLE_SHEETS.sorter'), { Girls: BUSES.slice(0, 2), Boys: [BUSES[0]].concat(BUSES.slice(2)) });
-  if (app === 'Student') s.addBook(s.run('PEOPLE_SHEETS.portal'), { Chaperones: [['Name', 'Email', 'Bus'], ['Pat', 'pat@example.org', '1']], Itinerary: plan });
+  if (app === 'Student') s.addBook(s.run('PEOPLE_SHEETS.portal'), { Chaperones: [['Name', 'Email', 'Bus Override'], ['Pat', 'pat@example.org', '1']], Itinerary: plan });
   s.boards = function () {
     s.newRun();
     if (app === 'Student') { s.mem.forEach(function (v, k) { if (/copy.*_leaderboards$/.test(k)) { const c = JSON.parse(v); c.at -= 400000; s.mem.set(k, JSON.stringify(c)); } }); s.mem.forEach(function (v, k) { if (/_failed$/.test(k)) s.mem.delete(k); }); return s.ctx.getGameLeaderboards_(); }
@@ -84,7 +84,11 @@ const plan = function () { s.mem.clear(); return s.ctx.getItineraryData_().Monda
 s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'From the Chaperone Portal', '', '']] });
 ok('the itinerary comes from the Chaperone Portal', plan() === 'From the Chaperone Portal' && !s.noted.length, s.noted);
 s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: [['Date']] });
-ok('or this spreadsheet\'s copy if that one is empty', plan() === 'From the old copy' && /Read the itinerary/.test(s.noted[0]), s.noted);
+ok('or the last good copy if that one breaks', plan() === 'From the Chaperone Portal' && /Read the itinerary/.test(s.noted[0]), s.noted);
+s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: [['Day', 'What'], ['Monday', 'Zoo']] });
+ok('or loses its columns', plan() === 'From the Chaperone Portal');
+Object.keys(s.props).forEach(function (k) { if (/^BACKUP_/.test(k)) delete s.props[k]; });
+ok('with no copy yet it\'s empty, not an error', plan() === '');
 
 // ---- sending links to everyone
 s = start('Student');
@@ -119,6 +123,23 @@ s.tabs.Students[3][2] = '';
 send('YES');
 ok('someone with no key is named', /1 skipped because they have no key:\nThree/.test(said[said.length - 1]), said);
 ok('no key or email is kept in the record', !/@|(\d)\1{9}/.test(s.props.LINKS_SENT) && s.props.LINKS_SENT.length < 60, s.props.LINKS_SENT);
+
+// ---- sending one link
+let typed = '';
+s.tabs.Students = BUSES.map(function (r) { return r.slice(); }).concat([['Two Ofus', 'both@example.org', key(6), '103', '1', '', '', ''], ['Ofus Three', 'both@example.org', key(7), '103', '1', '', '', ''], ['Nokey Nan', 'nan@example.org', '', '103', '1', '', '', '']]);
+const ui = s.ctx.SpreadsheetApp.getUi();
+s.ctx.SpreadsheetApp.getUi = function () {
+  return Object.assign({}, ui, { Button: { YES: 'YES', OK: 'OK' }, ButtonSet: { YES_NO: 2, OK_CANCEL: 1, OK: 0 }, prompt: function () { return { getSelectedButton: function () { return 'OK'; }, getResponseText: function () { return typed; } }; } });
+};
+const one = function (t) { typed = t; answer = 'YES'; said.length = 0; s.mail.length = 0; s.ctx.sendOneLink(); return s.mail.map(function (m) { return m.to + ' ' + /\?k=(\w)/.exec(m.htmlBody)[1]; }).join(); };
+ok('one student gets their link by name', one(' ONE ') === 'one@example.org 1' && /Send secure magic link to One/.test(said[0]), said);
+ok('or by email', one('Three@Example.org') === 'three@example.org 3', said);
+ok('a full name wins over part of another', one('two') === 'two@example.org 2', said);
+ok('part of a name is enough if only one fits', one('two of') === 'both@example.org 6', said);
+ok('two students who match are both listed, and nothing is sent', one('both@example.org') === '' && /2 students match/.test(said[0]) && /Two Ofus/.test(said[0]) && /Ofus Three/.test(said[0]), said);
+ok('a name that isn\'t there says so', one('Nobody') === '' && /no student with the name or email "Nobody"/.test(said[0]), said);
+ok('so does a student with no key', one('Nokey Nan') === '' && /no key in the Sorter/.test(said[0]), said);
+ok('and typing nothing sends nothing', one('  ') === '');
 
 console.log(bad ? bad + ' FAILED' : 'All passed');
 process.exit(bad ? 1 : 0);
