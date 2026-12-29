@@ -232,7 +232,8 @@ function makeStudent() {
   await f.locator('[data-do=choosePerk]').first().click();
   await f.locator('#startStage').click();
   ok('a show ends the stage and the next one starts', await inGame(function () { return state.prestigeCount; }) === 1);
-  await inGame(function () { state.unlockedGallery = ['Dot', 'Line', 'Shape', 'Space', 'Color']; renderDrawingTools(); });
+  // Balance comes with this stage. Without it here, the game teaches it again and switches tabs in the middle of a tap.
+  await inGame(function () { state.unlockedGallery = ['Dot', 'Line', 'Shape', 'Space', 'Color', 'Balance']; renderDrawingTools(); });
   await f.locator('#openTools').click();
   await f.locator('[data-tool-tab=Brush]').click();
   await f.locator('.tool-chip', { hasText: 'Line' }).first().click();
