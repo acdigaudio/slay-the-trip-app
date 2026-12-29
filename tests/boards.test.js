@@ -13,8 +13,8 @@ const ok = function (name, pass, extra) {
 const key = function (n) { return String(n).repeat(32); };
 const head = ['Time', 'Name', 'Email', 'Score', 'Day', 'Difficulty'];
 const row = function (day, email, score, level) { return ['2027-06-0' + day + 'T14:00:00Z', email.split('@')[0], email, score, '', level || '']; };
-const BUSES = [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Current Adjective', 'Current Root'],
-  ['One', 'one@example.org', key(1), '101', '1', 'Tired', 'Student'], ['Two', 'two@example.org', key(2), '101', '2', 'Tired', 'Student'], ['Three', 'three@example.org', key(3), '102', '2', 'Tired', 'Student']];
+const BUSES = [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Current Adjective', 'Current Root', 'Chaperone'],
+  ['One', 'one@example.org', key(1), '101', '1', 'Tired', 'Student', ''], ['Two', 'two@example.org', key(2), '101', '2', 'Tired', 'Student', ''], ['Three', 'three@example.org', key(3), '102', '2', 'Tired', 'Student', '']];
 
 function start(app) {
   const plan = [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'From the old copy', '', '']];
@@ -28,7 +28,8 @@ function start(app) {
   s.addBook(s.id('Artifact'), { Scores: [['Time', 'Name', 'Email', 'Score', 'Accuracy'], row(1, 'one@example.org', 4), row(2, 'one@example.org', 15), row(3, 'one@example.org', 7)] });
   s.addBook(s.id('Artsy'), { Scores: [['Time', 'Name', 'Email', 'Score', 'Title'], ['', 'One', 'one@example.org', 5e6, 'Toast'], ['', 'One', 'one@example.org', 7e6, 'Dread']] });
   s.addBook(s.id('Wordly'), { Scores: [head, row(1, 'one@example.org', 4, 'easy'), row(2, 'one@example.org', 'X', 'easy'), row(3, 'one@example.org', 3, 'Easy'), row(1, 'two@example.org', 2, 'easy'), row(1, 'one@example.org', 5, 'hard')] });
-  if (app === 'Student') s.addBook(s.run('CHAPERONE_SHEET'), { Chaperones: [['Name', 'Email', 'Bus'], ['Pat', 'pat@example.org', '1']], Itinerary: plan });
+  if (app === 'Chaperone') s.addBook(s.run('PEOPLE_SHEETS.sorter'), { Girls: BUSES.slice(0, 2), Boys: [BUSES[0]].concat(BUSES.slice(2)) });
+  if (app === 'Student') s.addBook(s.run('PEOPLE_SHEETS.portal'), { Chaperones: [['Name', 'Email', 'Bus'], ['Pat', 'pat@example.org', '1']], Itinerary: plan });
   s.boards = function () {
     s.newRun();
     if (app === 'Student') { s.mem.forEach(function (v, k) { if (/copy.*_leaderboards$/.test(k)) { const c = JSON.parse(v); c.at -= 400000; s.mem.set(k, JSON.stringify(c)); } }); s.mem.forEach(function (v, k) { if (/_failed$/.test(k)) s.mem.delete(k); }); return s.ctx.getGameLeaderboards_(); }
@@ -80,9 +81,9 @@ ok('one run reads each game\'s scores once, for the leaderboards and the titles'
 // ---- the itinerary
 s = start('Student');
 const plan = function () { s.mem.clear(); return s.ctx.getItineraryData_().Monday.map(function (x) { return x.event; }).join(); };
-s.addBook(s.run('CHAPERONE_SHEET'), { Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'From the Chaperone Portal', '', '']] });
+s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'From the Chaperone Portal', '', '']] });
 ok('the itinerary comes from the Chaperone Portal', plan() === 'From the Chaperone Portal' && !s.noted.length, s.noted);
-s.addBook(s.run('CHAPERONE_SHEET'), { Itinerary: [['Date']] });
+s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: [['Date']] });
 ok('or this spreadsheet\'s copy if that one is empty', plan() === 'From the old copy' && /Read the itinerary/.test(s.noted[0]), s.noted);
 
 // ---- sending links to everyone

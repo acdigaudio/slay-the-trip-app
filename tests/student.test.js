@@ -29,9 +29,9 @@ function makeServer(props) {
     Error_Log: [['When', 'Name', 'Error']]
   }, Object.assign({ Trivia: 'https://script.google.com/macros/s/GAME/exec' }, props));
   s.game = function (name, rows) { s.addBook(s.run('SCORE_SHEETS.' + name), rows ? { Scores: rows } : {}); };
-  s.addBook(s.run('CHAPERONE_SHEET'), { Itinerary: s.tabs.Itinerary });
+  s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: s.tabs.Itinerary });
   helpers.addScores(s, [['two@example.org', 'Trivia', 40]]);
-  s.fresh = function () { s.mem.clear(); s.addBook(s.run('CHAPERONE_SHEET'), Object.assign({ Itinerary: s.tabs.Itinerary }, s.portal)); };
+  s.fresh = function () { s.mem.clear(); s.addBook(s.run('PEOPLE_SHEETS.portal'), Object.assign({ Itinerary: s.tabs.Itinerary }, s.portal)); };
   s.call = function (key, fn, args) { return JSON.parse(s.post(JSON.stringify({ cred: { k: key }, fn: fn, args: args }))); };
   return s;
 }
@@ -130,8 +130,8 @@ function makeServer(props) {
   await p.waitForTimeout(400);
   await p.click('[data-do=closeTitleModal].rounded-full');
   await p.waitForTimeout(400);
-  // The sheet's formulas put the emoji in the adjective column and leave the root blank
-  s.tabs.Students[1][6] = '😊'; s.tabs.Students[1][7] = ''; s.fresh();
+  // The log has the emoji in the adjective column and a blank root
+  s.tabs.Log_Titles.push([new Date(), 'Test Student One', '😊', '']); s.fresh();
   ok('the sheet copy shows only the emoji too', JSON.stringify(s.call(ONE, 'load').data.student.currentTitle) === '{"prefix":"😊","root":""}');
   ok('and so do roommates', s.call(TWO, 'load').data.student.roommates[0].title === '😊');
   await p.click('#manual-refresh-btn');
@@ -204,7 +204,7 @@ function makeServer(props) {
   ok('no key, no data', s.call('', 'load').data.student.success === false && !s.call('', 'leaderboards').ok && !s.call('', 'saveTitle', {}).ok);
   ok('only listed functions can be called', ['warmUpGlobalCaches', 'doGet', 'constructor', '__proto__', ''].every(function (f) { return s.call(ONE, f).ok === false; }));
   ok('a locked emoji, or a word with no root, is refused', ['🏆', 'Brave', ''].every(function (t) { return /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: t, root: '' }).msg); }));
-  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 3);
+  ok('a locked title is refused', /unlocked/.test(s.call(ONE, 'saveTitle', { prefix: 'Locked', root: 'Student' }).msg) && s.tabs.Log_Titles.length === 4);
   ok('answers never include keys or a roommate\'s email', !/1{32}|2{32}|two@/.test(JSON.stringify(s.call(ONE, 'load'))));
   ok('junk requests get an error', JSON.parse(s.post('{')).ok === false && JSON.parse(s.post('null')).ok === false);
 
@@ -221,7 +221,7 @@ function makeServer(props) {
     g.portal = { Chaperones: [['Name', 'Email', 'Bus', 'Bus Override', 'Key'],
       ['Pat Example', 'pat@example.org', '2', '', '3'.repeat(32)], ['Sam Example', 'Sam@example.org', '2', '4', ''], ['Kim Example', 'kim@example.org', '', '', '']] };
     const b = boards();
-    ok('chaperones show their bus, and an override wins', buses(b) === 'Pat Example 2,Test <b>Two</b> 1,Sam Example 4,Kim Example --' && b.Wordly_Easy[0].bus === '2', b.Trivia);
+    ok('chaperones show the bus their students are on, and an override wins', buses(b) === 'Pat Example 1,Test <b>Two</b> 1,Sam Example 4,Kim Example --' && b.Wordly_Easy[0].bus === '1', b.Trivia);
     ok('bus totals are still students only', b.Trivia_Buses.map(function (x) { return x.bus + ':' + x.total + ':' + x.count; }).join() === '1:40:1' && !b.Wordly_Easy_Buses.length, b.Trivia_Buses);
     ok('leaderboards never include emails or keys', !/@|3{32}/.test(JSON.stringify(b)));
   }

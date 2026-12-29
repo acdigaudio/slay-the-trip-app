@@ -112,7 +112,7 @@ ok('a wrong link is still refused, and noted', /^Open this game from your portal
 const broken = function (change) { s.mem.clear(); s.noted.length = 0; Object.assign(list, people()); change(); };
 broken(function () { list.Chaperones = [['#REF!']]; });
 ok('a broken Chaperones tab doesn\'t lock chaperones out', why(s, play) === 'Pat Example' && why(s, ONE) === 'Test One');
-ok('and it\'s reported', s.noted.length === 1 && s.noted[0][0] === 'Read the Trip Roster' && /Chaperones/.test(s.noted[0][1]), s.noted);
+ok('and it\'s reported', s.noted.length === 1 && s.noted[0][0] === 'Read the list of players' && /Chaperones/.test(s.noted[0][1]), s.noted);
 ok('someone it doesn\'t know is told to try again, not that their link is bad', NOT_LOADING.test(why(s, NEW)) && s.noted.every(function (n) { return n[2] !== 'Bad link'; }), s.noted);
 broken(function () { list.Students = [['#REF!']]; });
 ok('nor does a broken Students tab lock students out', why(s, ONE) === 'Test One' && why(s, play) === 'Pat Example');
@@ -131,7 +131,7 @@ s = start('Wordly', people());
 let reads = 0;
 const real = s.ctx.SpreadsheetApp.openById;
 s.ctx.SpreadsheetApp.openById = function (id) {
-  if (id === s.rosterId && ++reads === 1) for (let i = 0; i < 5; i++) crowd.push(why(s, ONE)); // these arrive while the first is still reading
+  if (id === s.run('PEOPLE_SHEETS.sorter') && ++reads === 1) for (let i = 0; i < 5; i++) crowd.push(why(s, ONE)); // these arrive while the first is still reading
   return real(id);
 };
 let crowd = [];
@@ -139,9 +139,9 @@ s.run('readPlayers_(true)');
 reads = 0; crowd = [];
 const age = function (min) { const c = JSON.parse(s.mem.get('players2')); c.at -= min * 60000; s.mem.set('players2', JSON.stringify(c)); };
 age(11);
-ok('one phone reads an old list again while the others use the copy', why(s, ONE) === 'Test One' && crowd.length === 5 && crowd.every(function (n) { return n === 'Test One'; }) && reads === 2, { reads: reads, crowd: crowd });
+ok('one phone reads an old list again while the others use the copy', why(s, ONE) === 'Test One' && crowd.length === 5 && crowd.every(function (n) { return n === 'Test One'; }) && reads === 1, { reads: reads, crowd: crowd });
 s.mem.delete('players2'); reads = 0; crowd = [];
-ok('or the backup, when there\'s no copy', why(s, ONE) === 'Test One' && crowd.every(function (n) { return n === 'Test One'; }) && reads === 2, { reads: reads, crowd: crowd });
+ok('or the backup, when there\'s no copy', why(s, ONE) === 'Test One' && crowd.every(function (n) { return n === 'Test One'; }) && reads === 1, { reads: reads, crowd: crowd });
 age(5); s.mem.set('players_busy', '1'); s.noted.length = 0;
 ok('someone new during a read is told to try again', NOT_LOADING.test(why(s, NEW)) && !s.noted.length, s.noted);
 
