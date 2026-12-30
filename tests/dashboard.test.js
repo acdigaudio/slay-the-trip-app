@@ -262,7 +262,7 @@ async function wiping(browser) {
   Object.assign(s.trip, { start: '6/7/2027', on: 'Yes', Artsy: url('ARTSY'), Artifact: url('ARTIFACT'), Trivia: url('TRIVIA'), Wordly: url('WORDLY'), HMS2DC: url('TRAIL') });
   const apps = {
     STUDENT: helpers.makeServer('Student', books.student, { APP_URL: 'https://app.test/student/' }, others),
-    CHAPERONE: helpers.makeServer('Chaperone', books.portal, { APP_URL: 'https://app.test/chaperone/', STUDENT_SHEET_ID: B.student.id }, others),
+    CHAPERONE: helpers.makeServer('Chaperone', books.portal, { APP_URL: 'https://app.test/chaperone/' }, others),
     ARTSY: helpers.makeServer('ArtsyIdler', books.Artsy, {}, others), WORDLY: helpers.makeServer('Wordly', books.Wordly, {}, others),
     TRIVIA: helpers.makeServer('DCTrivia', books.Trivia, {}, others), ARTIFACT: helpers.makeServer('ArtifactInvestigator', books.Artifact, {}, others), TRAIL: helpers.makeServer('HMS2DC', books.Trail, {}, others)
   };
@@ -425,10 +425,11 @@ async function settings(browser) {
   row('Demo day')[1] = 'Tuesday';
   await p.click('#tab-today');
   await p.click('#refresh');
-  ok('on the trip, it says so if either one is wrong', await until(/Demo day is still Tuesday/) && await until(/Trip on is off/));
   await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  ok('on the trip, neither one needs a reminder', !/Demo day is still|Trip on is off/.test(await p.locator('main').innerText()), await p.locator('main').innerText());
   await p.locator('button', { hasText: 'Open trip settings' }).first().click();
-  ok('and takes you there', await p.locator('#trip-on').count() === 1);
+  ok('a start date that isn\'t a Monday does, and its button goes there', await p.locator('#trip-on').count() === 1);
+  ok('the card says why the first two don\'t matter', await until(/On the trip's days, everything is on/));
   s.addBook(s.rosterId, { Settings: s.run('TRIP_SETTINGS').map(function (r) { return [r.row, s.trip[r.key] || '']; }) });
   s.addBook(s.rosterId, { Settings: s.run('TRIP_SETTINGS').map(function (r) { return [r.row, { start: '6/8/2027', on: 'maybe' }[r.key] || '']; }) });
   await p.locator('#refresh').click();

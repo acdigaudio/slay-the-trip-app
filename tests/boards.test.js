@@ -20,7 +20,8 @@ function start(app) {
   const plan = [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Wake up', '', '']];
   const s = app === 'Student'
     ? helpers.makeServer('Student', { Students: BUSES.map(function (r) { return r.slice(); }), 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', '', ''], ['Student', 'Root', '', '']], Log_Titles: [['When']] }, { APP_URL: 'https://app.test/student/' })
-    : helpers.makeServer('Chaperone', { Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus Override'], ['Pat', 'pat@example.org', key(9), 'Nurse', '1']], Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']], Itinerary: plan }, { STUDENT_SHEET_ID: 'PORTAL' }, { PORTAL: {} });
+    : helpers.makeServer('Chaperone', { Chaperones: [['Name', 'Email', 'Key', 'Role', 'Bus Override'], ['Pat', 'pat@example.org', key(9), 'Nurse', '1']], Students: [['Student Name', 'Chaperone', 'Bus #', 'Room #']], Itinerary: plan }, {});
+  if (app === 'Chaperone') s.addBook(s.run('PEOPLE_SHEETS.student'), {});
   s.noted = [];
   s.ctx.problem_ = function (where, what) { s.noted.push(where + ': ' + (what && what.message || what)); };
   s.id = function (game) { return s.run('SCORE_SHEETS.' + game); };

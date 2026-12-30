@@ -27,7 +27,9 @@ let clock = TUESDAY - Date.now(); // the scripts say it's the trip's Tuesday, an
 const roster = { Students: [['Student Name', 'Email', 'Key'], ['Ava One', 'one@example.org', ONE], ['Ben <i>Two</i>', 'two@example.org', TWO]] };
 
 function makeGame(folder, tabs, props) {
-  const s = helpers.makeServer(folder, tabs, Object.assign({ MAIN_DB_ID: 'OWN', SHEET_ID: 'OWN', SPREADSHEET_ID: 'OWN' }, props), { ROSTER: roster, OWN: tabs });
+  const s = helpers.makeServer(folder, tabs, Object.assign({}, props), { ROSTER: roster });
+  const own = s.run("typeof GAME_SHEET_ID === 'string' ? GAME_SHEET_ID : ''");
+  if (own) s.addBook(own, tabs);
   s.ctx.clock = function () { return clock; };
   vm.runInContext('{ const Real = Date; Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + clock()); } static now() { return Real.now() + clock(); } }; }', s.ctx);
   s.ask = function (key, fn, args) { return JSON.parse(s.post(JSON.stringify({ k: key, fn: fn, args: args }))); };

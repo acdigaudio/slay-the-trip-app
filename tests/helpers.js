@@ -20,6 +20,7 @@ function makeServer(app, tabs, props, others) {
       const g = function () { return tabs[name]; };
       const s = {
         getName: function () { return name; },
+        getSheetId: function () { return Object.keys(tabs).indexOf(name); },
         getLastRow: function () { let n = g().length; while (n && g()[n - 1].every(function (x) { return x === '' || x === undefined || x === null; })) n--; return n; }, // like Google, only rows with something in them count
         getMaxRows: function () { return 1000; },
         getMaxColumns: function () { return 40; },
@@ -103,16 +104,18 @@ function makeServer(app, tabs, props, others) {
     };
   };
   const live = function (gets) { const t = {}; Object.keys(gets).forEach(function (n) { Object.defineProperty(t, n, { get: gets[n] }); }); return bookOf(t); };
-  // The Trip Roster: 'ROSTER' in others, or one whose Settings tab says what's in s.trip, such as { start: '6/7/2027', on: 'Yes' }
+  // The trip settings, in the dashboard's spreadsheet: 'ROSTER' in others, or one whose Settings tab says what's in s.trip, such as { start: '6/7/2027', on: 'Yes' }
   const trip = {};
   const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
-  if (rosterId) books[rosterId] = books.ROSTER || live({ Settings: function () { return vm.runInContext('TRIP_SETTINGS', ctx).map(function (r) { return [r.row, trip[r.key] || '']; }); } });
+  const settings = function () { return vm.runInContext('TRIP_SETTINGS', ctx).map(function (r) { return [r.row, trip[r.key] || '']; }); };
+  if (rosterId) books[rosterId] = books.ROSTER || bookOf(new Proxy((others || {})[rosterId] || {}, { get: function (t, n) { return n === 'Settings' && !t[n] ? settings() : t[n]; } }));
   const people = vm.runInContext("typeof PEOPLE_SHEETS === 'object' ? PEOPLE_SHEETS : null", ctx);
   if (people && !books[people.sorter]) books[people.sorter] = live({ Girls: students(false), Boys: students(true) });
   if (people && !books[people.portal]) books[people.portal] = live({ Chaperones: function () { return from.Chaperones; }, Itinerary: function () { return tabs.Itinerary; }, Bestow_Title: function () { return tabs.Bestow_Title; } });
   return {
     tabs: tabs, props: props, rosterId: rosterId, trip: trip, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
+    dropBook: function (id) { delete books[id]; },
     run: function (js) { return vm.runInContext(js, ctx); },
     newRun: function () { vm.runInContext("if (typeof scoreRowsRead_ !== 'undefined') scoreRowsRead_ = {}", ctx); }, // Google forgets variables between requests
     post: function (body) { this.newRun(); this.posts.push(body); return ctx.doPost({ postData: { contents: body } }).text; },

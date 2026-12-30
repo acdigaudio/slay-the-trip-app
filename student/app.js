@@ -391,15 +391,22 @@ function tripEvents() {
     return TRIP_DAYS.flatMap((name, day) => ((cachedItinerary || {})[name] || []).map(ev => ({ day, time: ev.time, item: ev.event, bus: ev.bus, from: ev })));
 }
 
+// The demo day, for trying the app before the trip, or ''. The trip's own days ignore it. The server does too, but
+// a phone with no signal since the day before still has the old setting.
+function demoDay() {
+    const trip = tripDates(studentData.settings);
+    return !trip || trip.dates.includes(new Date().toLocaleDateString('en-CA')) ? '' : trip.demoDay;
+}
+
 // How many days into the trip today is: 0 on the first day, below 0 before it. null if there's no way to tell.
 // Demo Day, or a sheet with no Trip Start Date, goes by the day of the week.
 function dayOfTrip() {
     const settings = studentData.settings || {};
-    if (!settings.demoDay && settings.tripStart) {
+    if (!demoDay() && settings.tripStart) {
         const [y, m, d] = settings.tripStart.split('-').map(Number), now = new Date();
         return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
     }
-    const day = !settings.demoDay && studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
+    const day = !demoDay() && studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
     return day === -1 ? null : day;
 }
 
@@ -425,7 +432,7 @@ function fillTicker() {
     const settings = studentData.settings || {};
     // Demo Day, or a sheet with no Trip Start Date, goes by the day of the week.
     let tripDay = null;
-    if (settings.demoDay) tripDay = TRIP_DAYS.indexOf(getTripDay());
+    if (demoDay()) tripDay = TRIP_DAYS.indexOf(getTripDay());
     else if (!settings.tripStart) tripDay = studentData.tripActive === false ? -1 : TRIP_DAYS.indexOf(getTripDay());
 
     const boards = (tickerData && tickerData.leaderboards) || {};
@@ -575,11 +582,7 @@ function showRetryUI(title = "Connection Is Slow", msg = "The server is taking a
 }
 
     function getTripDay() {
-        if (studentData.settings && studentData.settings.demoDay) {
-            let d = studentData.settings.demoDay.trim();
-            return d.charAt(0).toUpperCase() + d.slice(1).toLowerCase();
-        }
-        return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
+        return demoDay() || ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
     }
 
     function initializeData(data, isCached) {
