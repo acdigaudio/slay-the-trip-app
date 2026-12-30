@@ -37,7 +37,7 @@ function makeServer() {
   helpers.addScores(s, [
       ['two@example.org', 'Trivia', 30, '', 1, ''], ['ONE@example.org', 'Trivia', 40, '', 1, ''], ['three@example.org', 'Trivia', 20, '', 1, ''], ['pat@example.org', 'Trivia', 35, '', 1, 'Pat Example'],
       ['one@example.org', 'Wordly', 6, 'Easy', 2, ''], ['two@example.org', 'Wordly', 4, 'Easy', 1, '']]);
-  s.email = function (link) { return s.ctx.welcomeEmailHtml_('Pat', link, 'Nurse'); };
+  s.email = function (link) { return s.ctx.welcomeEmailHtml_('Pat', link); };
   s.link = function () { return s.ctx.hostedUrl_(); };
   s.expire = function () { const p = JSON.parse(s.mem.get('b_ptr')); p.at -= 600000; s.mem.set('b_ptr', JSON.stringify(p)); s.mem.delete('b_failed'); };
   return s;
@@ -385,7 +385,7 @@ function makeServer() {
   s = makeServer();
   ok('without APP_URL there is no link to send, and the old address gives none', s.link() === '' && /ask the trip leader/.test(s.page({ k: PAT })) && !s.page({ k: PAT }).includes(PAT));
   s.props.APP_URL = 'https://example.github.io/app/chaperone/';
-  ok('emails use the hosted page', /Opens without signal/.test(s.email('x')) && s.link() === s.props.APP_URL);
+  ok('emails use the hosted page', /Saved on this phone\./.test(s.email('x')) && s.link() === s.props.APP_URL);
   ok('and the old address points there, key included', s.page({ k: PAT }).includes('href="' + s.props.APP_URL + '?k=' + PAT + '"'));
 
   await browser.close();
