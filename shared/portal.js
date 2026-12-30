@@ -137,5 +137,8 @@ const Portal = (function () {
     el.querySelector('[data-chips]').scrollLeft = at;
   }
 
-  return { GAMES: GAMES, busLook: busLook, heading: heading, list: list, note: note, boards: boards, drawBoards: drawBoards };
+  /** What to say when the scores didn't come. Google can be slow on a phone with plenty of signal. */
+  function scoresLate() { return navigator.onLine === false ? 'No signal.' : 'The scores are slow to load.'; }
+
+  return { GAMES: GAMES, busLook: busLook, heading: heading, list: list, note: note, boards: boards, drawBoards: drawBoards, scoresLate: scoresLate };
 })();

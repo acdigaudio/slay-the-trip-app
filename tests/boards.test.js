@@ -110,6 +110,8 @@ s.tabs.Students[2][2] = key(5);
 ok('someone with a new key counts as not sent', send('YES') === 'two', said);
 s.tabs.Students[1][2] = key(6);
 ok('Cancel sends nothing, No sends to everyone', send('CANCEL') === '' && send('NO') === 'one,two,three');
+s.run('startLinksOver_([])');
+ok('starting over leaves no blank property, which Google won\'t save', !('LINKS_SENT' in s.props));
 s.props.LINKS_SENT = '';
 s.ctx.MailApp.getRemainingDailyQuota = function () { return 1; };
 ok('it stops at Google\'s daily limit and says so', send('YES') === 'one' && /2 still to send\. Google won't send more/.test(said[1]), said);

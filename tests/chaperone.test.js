@@ -258,7 +258,7 @@ function makeServer() {
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
   await p.click('[data-act=boards]');
   await p.click('[data-act=board][data-v=Trivia]');
-  ok('with no signal it shows the last scores', /Pat Example/.test(await board()) && await p.locator('#toast', { hasText: 'last scores' }).waitFor({ timeout: 5000 }).then(function () { return true; }, function () { return false; }), await board());
+  ok('with no signal it shows the last scores', /Pat Example/.test(await board()) && await p.locator('#toast', { hasText: 'last ones' }).waitFor({ timeout: 5000 }).then(function () { return true; }, function () { return false; }), await board());
   await p.close();
   await c.signal(true);
 

@@ -1672,8 +1672,9 @@
   /** After asking the server for them. */
   function boardsCame(ok) {
     if (!$('boards') || $('sheet').classList.contains('hidden')) return;
-    drawBoards('Couldn\'t load the scores. Check your signal and try again.');
-    if (!ok && S.boards) toast('No signal. These are the last scores this phone saw.', 'warn');
+    const why = Portal.scoresLate();
+    drawBoards(why + ' Try again in a minute.');
+    if (!ok && S.boards) toast(why + ' These are the last ones this phone saw.', 'warn');
   }
   /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
   function saveGames() { return Games.start(S.play ? S.games : {}, S.play, Portal.note).then(function () { return Games.setTrip(tripDates()); }); }
