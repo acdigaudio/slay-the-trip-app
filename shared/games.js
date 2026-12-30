@@ -147,10 +147,10 @@ window.Games = (function () {
   }
 
   // ------------------------------------------------------------ closed outside the trip
-  // The games are open on the trip's dates, and on any day while trip_active is on in the
-  // student portal's Settings tab, for trying them out. The apps say when that is, and the
+  // The games are open on the trip's dates, and on any day while Trip on is Yes on the Trip
+  // Roster's Settings tab, for trying them out. The apps say when that is, and the
   // phone remembers it, so a game also opens and closes on time with no signal.
-  /** info: { dates: ['2027-06-07', ...], active: trip_active, demoDay: 'Monday' or '' } */
+  /** info: { dates: ['2027-06-07', ...], active: whether Trip on is Yes, demoDay: 'Monday' or '' } */
   async function setTrip(info) {
     if (!info) return; // the app hasn't heard yet
     await readRules();
@@ -301,12 +301,13 @@ window.Games = (function () {
   }
 
   /** Call when the app opens, with what it has saved. onChange is called when there's something new for the Games screen to say. */
-  function start(servers, key, onChange) {
+  async function start(servers, key, onChange) {
     if (key !== app.key) { app.ready.clear(); app.checked = 0; }
     app.key = key;
     app.servers = servers || {};
     app.screen = onChange;
-    return look();
+    await keep('servers', Object.assign(await kept('servers') || {}, app.servers)); // a game looks here for its script
+    await look();
   }
 
   /** Saves the games and sends what's waiting. Call each time the app gets its own data. It checks at most every 5 minutes. */
@@ -314,7 +315,6 @@ window.Games = (function () {
     if (app.busy || Date.now() - app.checked < 300000 || !app.key || !Object.values(app.servers).some(Boolean)) return;
     app.busy = true;
     try {
-      await keep('servers', Object.assign(await kept('servers') || {}, app.servers));
       await saveScreens();
       const today = new Date().toDateString();
       const stale = [];
@@ -358,9 +358,11 @@ window.Games = (function () {
     look();
   }
 
-  /** Where to open a game, or '' if this phone can't open it here. */
+  /** Where to open a game, or '' if it can't open now. One that isn't saved yet gets itself ready, if there's signal and it's not paused or closed. */
   function address(id) {
-    if (!app.ready.has(id) || (navigator.onLine === false && !app.screens)) return '';
+    if (!app.servers[id]) return '';
+    if (!app.ready.has(id) && whyNot(id)) return ''; // a saved one says so itself
+    if (navigator.onLine === false && !(app.ready.has(id) && app.screens)) return '';
     return HOME.href + FOLDERS[id] + '/?k=' + encodeURIComponent(app.key);
   }
 

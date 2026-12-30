@@ -1,6 +1,6 @@
 /*
  * Checks Trip.js (the Settings tab of the Trip Roster) and the games' backup of the
- * roster, with the real server code: before the tab exists, when it's right, and when
+ * roster, with the real server code: when it's right, and when
  * it breaks. Run: node tests/trip.test.js
  */
 const fs = require('fs');
@@ -40,9 +40,9 @@ ok('Players.js is the same in every game', GAMES.every(function (a) { return rea
 // ---- reading the settings
 const roster = {};
 let s = start('Student', roster);
-ok('no tab yet is fine, and not a problem', same(s.settings(), {}) && !s.noted.length, s.noted);
+ok('with no tab and no copy yet there are no settings, and it\'s a problem', same(s.settings(), {}) && /no Settings tab/.test(s.noted[0][1]), s.noted);
+s.mem.clear(); s.noted.length = 0;
 roster.Settings = full();
-ok('a copy is used while it\'s new', same(s.settings(), {}));
 const right = { start: '2027-06-07', days: 4, on: false, demoDay: 'Tuesday', support: 'help@example.org', Artsy: url('ART'), Trivia: url('TRIVIA'), Wordly: url('WORDLY'), HMS2DC: url('TRAIL') };
 ok('every kind of setting is read, and a blank one is left out', same(s.settings(0), right), s.settings(0));
 ok('with nothing to report', !s.noted.length, s.noted);
@@ -52,6 +52,8 @@ ok('values that make no sense, or a missing row, keep the last good ones', same(
 ok('and each is reported', ['Trip start date', 'Trip days', 'Trip on', 'The DC Trail address'].every(function (r) { return s.noted.some(function (n) { return n[1].includes('"' + r + '"'); }); }), s.noted);
 
 const last = s.settings();
+roster.Settings[4][1] = 'friday';
+ok('a copy is used while it\'s new', same(s.settings(), last));
 s.noted.length = 0;
 s.mem.clear(); // by breakfast the cache is empty
 delete roster.Settings;
@@ -77,26 +79,26 @@ ok('a smaller one leaves no old parts behind', same(Object.keys(s.props).filter(
 s.props.BACKUP_x_0 = '{"a":2}';
 ok('a damaged one isn\'t used', s.run("readBackup_('x')") === null);
 
-// ---- the apps use them, and fall back to the old places
+// ---- the apps use them, and nothing else
 const old = { Settings: [['trip_active', true], ['Demo Day', 'Monday'], ['Trip Start Date', new Date('2026-06-01T04:00:00Z')]] };
-const props = { Artsy: url('OLDART'), Artifact: url('OLDARTIFACT') };
-const student = function (r) { const x = start('Student', r, old, Object.assign({}, props)); return [x.run('getSystemSettings_(SpreadsheetApp.getActiveSpreadsheet(), true)'), x.run('gameUrls_()')]; };
+const props = { Artsy: url('OLDART'), Artifact: url('OLDARTIFACT'), SUPPORT_EMAIL: 'old@example.org' };
+const student = function (r) { const x = start('Student', r, old, Object.assign({}, props)); return [x.run('getSystemSettings_(true)'), x.run('gameUrls_()')]; };
 let got = student({ Settings: full() });
 ok('the student app uses the trip\'s settings', got[0].tripStart === '2027-06-07' && got[0].tripActive === false && got[0].demoDay === 'Tuesday' && got[1].Artsy === url('ART'), got);
-ok('and the old address for one that\'s blank', got[1].Artifact === url('OLDARTIFACT'), got[1]);
+ok('a blank address is blank, whatever the script properties say', got[1].Artifact === '', got[1]);
 got = student({});
-ok('without the tab it works as before', got[0].tripStart === '2026-06-01' && got[0].tripActive === true && got[0].demoDay === 'Monday' && got[1].Artsy === url('OLDART'), got);
+ok('the student portal\'s old Settings tab isn\'t read', got[0].tripStart === '' && got[0].tripActive === true && got[0].demoDay === '' && got[1].Artsy === '', got);
 
 const chaperone = function (r) {
-  const x = start('Chaperone', r, { Config: [['Setting', 'Value'], ['Trip Start Date', '6/1/2026'], ['Message', 'Hello']] }, Object.assign({}, props));
-  x.addBook('PORTAL', old);
-  return [x.run("readConfig_(SpreadsheetApp.getActiveSpreadsheet(), 'America/New_York', function () {})"), x.run("readTripSwitch_(SpreadsheetApp.openById('PORTAL'))"), x.run('gameUrls_()')];
+  const x = start('Chaperone', r, { Config: [['Setting', 'Value'], ['Trip Start Date', '6/1/2026'], ['Trip days', '9'], ['Message', 'Hello'], ['Slot: Snack', '2:30 PM']] }, Object.assign({}, props));
+  return [x.run('readConfig_(SpreadsheetApp.getActiveSpreadsheet(), function () {})'), x.run('readTripSwitch_()'), x.run('gameUrls_()')];
 };
 const withDays = { Settings: full() }; withDays.Settings[2][1] = 5;
 got = chaperone(withDays);
 ok('so does the chaperone app', got[0].startIso === '2027-06-07' && got[0].days === 5 && got[1].active === false && got[1].demoDay === 'Tuesday' && got[2].Artsy === url('ART'), got);
+ok('messages and med times still come from its Config tab', got[0].msgs.join() === 'Hello' && got[0].slotStarts.SNACK === 870, got[0]);
 got = chaperone({});
-ok('and it works as before without the tab', got[0].startIso === '2026-06-01' && got[0].days === 4 && got[1].active === true && got[1].demoDay === 'Monday' && got[2].Artsy === url('OLDART'), got);
+ok('but not the old dates', got[0].startIso === '' && got[0].days === 4 && got[1].active === true && got[1].demoDay === '' && got[2].Artsy === '', got);
 
 // ---- the games' roster
 const ONE = '1'.repeat(32), NEW = '3'.repeat(32), PAT = '9'.repeat(32);

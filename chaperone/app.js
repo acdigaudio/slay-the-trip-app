@@ -1677,7 +1677,7 @@
   }
   /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
   function saveGames() { return Games.start(S.play ? S.games : {}, S.play, Portal.note).then(function () { return Games.setTrip(tripDates()); }); }
-  /** When the games are open. The switch and the demo day are in the student portal's Settings tab, and come with the scores. */
+  /** When the games are open. The switch and the demo day are on the Trip Roster's Settings tab, and come with the scores. */
   function tripDates() {
     const set = S.scores && S.scores.trip || {};
     return S.bundle && { dates: S.bundle.trip.dates, active: set.active === true, demoDay: set.demoDay || '' };
@@ -1694,7 +1694,7 @@
     clearTimeout(Game.timer);
     $('game-frame').src = 'about:blank';
   }
-  function loadGame(id, again) {
+  function loadGame(id) {
     const g = GAMES.filter(function (x) { return x.id === id; })[0];
     if (!g || !S.games[id] || !S.play) return;
     Game.id = id;
@@ -1703,14 +1703,11 @@
     $('games').classList.add('flex');
     document.body.classList.add('overflow-hidden');
     clearTimeout(Game.timer);
-    const saved = Games.address(id);
-    if (!saved && Games.whyNot(id)) { gameMessage(Games.whyNot(id), false); return; } // the old page doesn't know
-    if (!saved && navigator.onLine === false) { gameMessage('This game isn\'t on your phone yet. It needs a signal the first time.', true); return; }
+    const address = Games.address(id);
+    if (!address) { gameMessage(Games.whyNot(id) || 'This game isn\'t on your phone yet. It needs a signal the first time.', !Games.whyNot(id)); return; }
     gameMessage('Opening ' + g.name + '…', false);
     Game.timer = setTimeout(function () { gameMessage('This is taking a while. Your signal may be weak.', true); }, 15000);
-    // Until this phone has saved the game, use its page in Apps Script.
-    // A new address each time, or the browser keeps waiting on the request that got stuck.
-    $('game-frame').src = saved || S.games[id] + '?k=' + encodeURIComponent(S.play) + (again ? '&try=' + Date.now() : '');
+    $('game-frame').src = address;
   }
   function gameMessage(text, retry) {
     $('game-loading').classList.remove('hidden');
@@ -1952,7 +1949,7 @@
     'games-close': closeGames,
     boards: openBoards,
     board: function (el) { board[el.getAttribute('data-what')] = el.getAttribute('data-v'); drawBoards('Loading the scores…'); },
-    'game-retry': function () { loadGame(Game.id, true); },
+    'game-retry': function () { loadGame(Game.id); },
     game: function (el) { loadGame(el.getAttribute('data-game')); }
   };
 

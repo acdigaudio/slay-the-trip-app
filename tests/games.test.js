@@ -68,13 +68,14 @@ Object.assign(S.Artsy.ctx, {
 Object.assign(S.Artsy.ctx.Utilities, { base64Decode: function (t) { return Array.from(Buffer.from(t, 'base64')); }, newBlob: function (b, t, n) { return { name: n }; } });
 
 function makeStudent() {
-  const props = {};
-  Object.keys(S).forEach(function (g) { props[g] = url(g); });
-  return helpers.makeServer('Student', {
+  const s = helpers.makeServer('Student', {
     Students: [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Chaperone', 'Roommates'], ['Ava One', 'one@example.org', ONE, '101', '1', 'Pat', '']],
     'Master Titles': [['Title Name', 'Type', 'Unlock Category', 'Threshold']], Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address']],
-    Settings: [['trip_active', 'TRUE']], Log_Titles: [['When', 'Name', 'Adj', 'Root']]
-  }, props);
+    Log_Titles: [['When', 'Name', 'Adj', 'Root']]
+  }, {});
+  s.trip.on = 'Yes';
+  Object.keys(S).forEach(function (g) { s.trip[g] = url(g); });
+  return s;
 }
 
 (async function () {
@@ -395,7 +396,6 @@ function makeStudent() {
   pause('Artsy', true);
   await inGame(function () { state.totalClicks++; autoSaveGame(); });
   ok('Artsy Idler has no end, so it stops where it is', await until(async function () { return await f.locator('.play-paused').count() === 1; }, 5000));
-  ok('the old page says so too', /Paused for now/.test(S.Artsy.page({ k: ONE })));
   pause('Artsy', false);
   await f.locator('.play-button', { hasText: 'Check again' }).click();
   ok('and carries on after', await until(async function () { return await f.locator('.play-start').count() === 1; }, 5000));
@@ -406,13 +406,13 @@ function makeStudent() {
   const g = await newPhone();
   await g.addInitScript(function () { const real = Date.now.bind(Date); Date.now = function () { return real() + Number(localStorage.getItem('test-shift') || 0); }; });
   const office = makeStudent();
-  const settings = function (rows) { office.tabs.Settings = [['Trip Start Date', '6/7/2027']].concat(rows); office.mem.clear(); };
+  const settings = function (on, demo) { Object.assign(office.trip, { start: '6/7/2027', on: on, demoDay: demo || '' }); office.mem.clear(); };
   await g.route(function (u) { return u.href === 'https://script.google.com/macros/s/TEST/exec'; }, function (r) {
     return g.down ? r.abort() : r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: office.post(r.request().postData()) });
   });
   const reopen = async function () { if (p && !p.isClosed()) await p.close(); p = await g.open(base + 'student/?k=' + ONE); await p.click('#nav-games'); await p.waitForTimeout(700); };
   const look = async function (id) { f = p.frameLocator('#game-frame'); await p.click('[data-do=launchGame][data-arg2=' + id + ']'); await f.locator('.play-start, .play-closed').first().waitFor(); return card(); };
-  settings([['trip_active', 'FALSE']]);
+  settings('No');
   await reopen();
   const closed = function () { return p.locator('#games-closed').innerText(); };
   ok('before the trip, a line above the games says when they open', await until(saved) && await closed() === 'Games open on the first day of the trip, Monday, June 7.', await closed());
@@ -433,7 +433,7 @@ function makeStudent() {
   await closeGame();
   await p.evaluate(function () { localStorage.removeItem('test-shift'); });
   await g.signal(true);
-  settings([['trip_active', 'TRUE'], ['demo day', 'wednesday']]);
+  settings('Yes', 'wednesday');
   await reopen();
   await until(async function () { return await closed() === ''; }, 5000);
   await look('Wordly');
@@ -445,6 +445,24 @@ function makeStudent() {
   await inGame(function () { return Games.setTrip({ dates: ['2027-06-07'], active: false, demoDay: '' }); });
   ok('Artsy Idler stops where it is when the switch goes off', await until(async function () { return await f.locator('.play-closed').count() === 1; }, 3000));
   await g.close();
+
+  // ---------------------------------------------------------------- opened before the phone has saved it
+  const early1 = await newPhone();
+  let busyNow = true;
+  early1.servers[url('Wordly')] = { post: function (body) { return busyNow ? '<h1>Too many scripts</h1>' : S.Wordly.post(body); } };
+  p = await early1.open(base + 'student/?k=' + ONE);
+  await p.click('#nav-games');
+  f = p.frameLocator('#game-frame');
+  await p.click('[data-do=launchGame][data-arg2=Wordly]');
+  await f.locator('.play-problem').waitFor();
+  ok('a game that can\'t get ready says so', /Trouble loading/.test(await card()) && await f.locator('.play-button', { hasText: 'Try again' }).count() === 1, await card());
+  await shot(p, 'not-ready-Wordly');
+  busyNow = false;
+  await f.locator('.play-button', { hasText: 'Try again' }).click();
+  ok('and opens once its script answers', await f.locator('.play-start').waitFor({ timeout: 8000 }).then(function () { return true; }, function () { return false; }) && /Hi, Ava!/.test(await card()), await card());
+  await early1.close();
+  ok('the scripts\' own addresses say where to go, and give nothing away', Object.values(S).every(function (x) { const page = x.page({ k: ONE }); return /Open this game from your trip app/.test(page) && !page.includes(ONE) && !/Ava/.test(page); }));
+  ok('and still answer the dashboard', Object.values(S).every(function (x) { return JSON.parse(x.ctx.doGet({ parameter: { health: '1' } }).text).ok === true; }));
 
   // ---------------------------------------------------------------- a busy breakfast
   const busy = await newPhone();

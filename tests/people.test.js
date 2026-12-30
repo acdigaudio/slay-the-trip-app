@@ -1,4 +1,4 @@
-// Who is on the trip: read straight from the Sorter and the Chaperone Portal, with the old copies as a backup.
+// Who is on the trip: read straight from the Sorter and the Chaperone Portal, with each app's own last good copy as a backup.
 const fs = require('fs'), path = require('path');
 const helpers = require('./helpers');
 const REPO = process.env.SERVER_REPO || path.join(__dirname, '..', '..', 'slay-the-trip');
@@ -18,7 +18,7 @@ const BOYS = [['Student Name', 'Chaperone', 'Room #', 'Bus #', 'Email', 'PIN', '
   ['Ben Example', 'Sam Example', '102', '2', 'ben@example.org', '1234', 'Bees', 'S', key(3)]];
 const CHAPS = [['Name', 'Phone', 'Email', 'Role', 'Bus', 'Bus Override', 'Key'],
   ['Pat Example', '555-0100', 'pat@example.org', 'Nurse', '9', '', key(8)], ['Sam Example', '555-0101', 'sam@example.org', 'Chaperone', '2', '4', key(7)], ['Kim Example', '', 'kim@example.org', 'Chaperone', '3', '', key(6)]];
-const NOTE = '⚠️ Can\'t read the Sorting App\'s Boys tab';
+const forget = function (s) { Object.keys(s.props).forEach(function (k) { if (/^BACKUP_/.test(k)) delete s.props[k]; }); };
 
 function start(app, tabs, others) {
   const s = helpers.makeServer(app, tabs, { APP_URL: 'https://app.test/student/', STUDENT_SHEET_ID: 'PORTAL' }, others);
@@ -37,9 +37,8 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
 
 // ---- the student app
 {
-  const old = [['Student Name', 'Email', 'Key', 'Room #', 'Bus #', 'Chaperone', 'Current Adjective', 'Current Root'], ['Ana Example', 'ana@example.org', key(1), '999', '9', 'Pat Example', 'Old', 'Copy']];
-  const tabs = { Students: old, 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Student', 'Root', 'Default', '']],
-    Itinerary: [['Date']], Settings: [['trip_active', 'TRUE']], Log_Titles: [['When', 'Name', 'Adj', 'Root'], ['', 'Zoë Example', 'Brave', 'Owl'], ['', 'zoë example', 'Sleepy', 'Fox']] };
+  const tabs = { 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Student', 'Root', 'Default', '']],
+    Log_Titles: [['When', 'Name', 'Adj', 'Root'], ['', 'Zoë Example', 'Brave', 'Owl'], ['', 'zoë example', 'Sleepy', 'Fox']] };
   const s = start('Student', tabs);
   s.call = function (k, fn, args) { return JSON.parse(s.post(JSON.stringify({ cred: { k: k }, fn: fn, args: args }))); };
   const rows = function () { s.noted.length = 0; s.mem.clear(); s.newRun(); try { return s.ctx.getRoster_().data; } catch (e) { return String(e.message); } };
@@ -49,7 +48,7 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
   ok('no allergies, shirt sizes or PINs come along', !/Peanuts|Bees|Allergy|Shirt|1234/.test(JSON.stringify(r)));
   ok('the last title saved is the one worn, and there\'s one to start with', r[2].slice(6).join(' ') === 'Sleepy Fox' && r[1].slice(6).join(' ') === 'Tired Student', r);
   const buses = function () { s.mem.clear(); return s.ctx.getChaperoneBuses_(); };
-  ok('a chaperone\'s bus is the override, then their students\', then the Bus column', JSON.stringify(buses()) === '{"pat@example.org":"1","sam@example.org":"4","kim@example.org":"3"}', buses());
+  ok('a chaperone\'s bus is the override, then their students\', and never the old Bus column', JSON.stringify(buses()) === '{"pat@example.org":"1","sam@example.org":"4"}', buses());
 
   s.portal.Bestow_Title = [['Timestamp', 'Given By', 'Student Name', 'Adj or Root', 'Title'], ['', 'Pat', 'Ana Example', 'Adj', 'Heroic'], ['', 'Pat', 'Ben Example', 'Adj', 'Heroic'], ['', 'Sam', 'Ana Example', 'Root', 'Navigator'], ['', '', '', '', '']];
   const titles = function (k) { s.mem.clear(); s.newRun(); return JSON.stringify(s.call(k, 'load').data); };
@@ -67,22 +66,29 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
   ok('a missing room column leaves rooms blank, not everyone in one room', r[1][3] === '' && r[3][3] === '102' && /no "Room #" column/.test(s.noted[0]), [r, s.noted]);
   s.sorter.Girls[0][2] = 'Room #';
   s.sorter.Girls[0][7] = 'Code';
+  tabs.Log_Titles.push(['', 'Ana Example', 'Brave', 'Owl']);
   r = rows();
-  ok('a missing Key column uses the old copy, so nobody looks removed', r[1][6] === 'Old' && /no "Key" column/.test(s.noted[0]), [r, s.noted]);
+  ok('a missing Key column uses the last good copy, so nobody looks removed', r.length === 4 && r[1][2] === key(1) && r[3][2] === key(3) && /no "Key" column/.test(s.noted[0]), [r, s.noted]);
+  ok('with the titles they wear now', r[1].slice(6).join(' ') === 'Brave Owl', r);
   s.sorter.Girls[0][7] = 'Key';
   const boys = s.sorter.Boys; s.sorter.Boys = [['#REF!']];
-  ok('so does a broken tab, and it\'s reported', rows()[1][6] === 'Old' && s.noted.length === 1, s.noted);
-  tabs.Students = old.concat([[NOTE, '', '', '', '', '', '', '']]);
-  ok('an old copy that\'s missing a tab is never used', /can't read the Sorter either/.test(rows()), rows());
+  r = rows();
+  ok('so does a broken tab, and it\'s reported', r.length === 4 && r[3][0] === 'Ben Example' && s.noted.length === 1, [r, s.noted]);
+  ok('the copy has no allergies, shirt sizes or PINs', !/Peanuts|Bees|Shirt|1234/.test(JSON.stringify(s.props)) && /Ben Example/.test(JSON.stringify(s.props)));
+  forget(s);
+  ok('with no copy yet, half a list is never used', /Boys tab/.test(rows()), rows());
   s.mem.clear(); s.newRun();
   ok('and a phone hears it\'s an error, not that they\'re off the trip', s.call(key(3), 'load').ok === false, s.call(key(3), 'load'));
+  s.sorter.Boys = boys.slice(0, 1);
+  rows();
+  s.sorter.Boys = [['#REF!']];
+  ok('someone taken off the trip is off the copy too', !/Ben/.test(JSON.stringify(rows())) && !/Ben/.test(JSON.stringify(s.props)) && rows().length === 3, rows());
   s.sorter.Boys = boys;
 }
 
 // ---- the chaperone app
 {
-  const old = [['Student Name', 'Gender', 'Room #', 'Bus #', 'Chaperone', 'Allergy/Food Restriction'], ['Ana Example', 'Girl', '101', '1', 'Pat Example', 'Peanuts'], ['Zoë Example', 'Girl', '101', '1', 'pat example', ''], ['Ben Example', 'Boy', '102', '2', 'Sam Example', 'Bees']];
-  const tabs = { Students: copy(old), Chaperones: copy(CHAPS), Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #']],
+  const tabs = { Chaperones: copy(CHAPS), Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #']],
     Medications: [['Student Name', 'Medication', 'Dose', 'Time'], ['Ben Example', 'Testamine', '5 mg', 'PRN']], Config: [['Setting', 'Value']] };
   const s = start('Chaperone', tabs, { PORTAL: { Log_Titles: [['When', 'Name', 'Adj', 'Root'], ['', 'Ana Example', 'Brave', 'Owl']] } });
   const build = function () { s.noted.length = 0; s.mem.clear(); s.newRun(); try { return s.ctx.buildBundle_(); } catch (e) { return String(e.message); } };
@@ -92,11 +98,7 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
   ok('Chaperone: with their allergies', /Peanuts/.test(JSON.stringify(b.bundle)) && /Bees/.test(JSON.stringify(b.bundle)));
   ok('Chaperone: but no keys, emails, PINs or shirt sizes', !new RegExp([key(1), key(3), 'ana@', '1234', 'Shirt'].join('|')).test(JSON.stringify(b.bundle)));
   ok('Chaperone: the medication icon follows the Medications tab', kids().map(function (k) { return k.mf; }).join() === 'false,false,true', kids());
-  ok('Chaperone: each chaperone\'s bus is worked out the same way', Object.values(b.users).map(function (u) { return u.name + ' ' + u.bus; }).join() === 'Pat Example 1,Sam Example 4,Kim Example 3' && !/"over"|"chap"/.test(JSON.stringify(b)), b.users);
-  ok('the data check says the Sorter and the old copy match', /^✅.*match: 3 students/.test(s.ctx.compareStudents_()), s.ctx.compareStudents_());
-  tabs.Students[1][5] = '';
-  ok('or how many don\'t', /^⚠️.*3 students, 1 of them different/.test(s.ctx.compareStudents_()), s.ctx.compareStudents_());
-  tabs.Students = copy(old);
+  ok('Chaperone: each chaperone\'s bus is worked out the same way', Object.values(b.users).map(function (u) { return u.name + ' ' + u.bus; }).join() === 'Pat Example 1,Sam Example 4,Kim Example ' && !/"over"|"chap"/.test(JSON.stringify(b)), b.users);
 
   helpers.addScores(s, [['ana@example.org', 'Trivia', 40], ['ben@example.org', 'Trivia', 30]]);
   const board = JSON.stringify(s.ctx.boards_().Trivia);
@@ -109,10 +111,15 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
   s.sorter.Boys[0][6] = 'Allergy/Food Restriction';
   delete s.sorter.Girls;
   b = build();
-  ok('Chaperone: the old copy fills in if the Sorter breaks', kids().length === 3 && /Peanuts/.test(JSON.stringify(b.bundle)) && /no Girls tab/.test(s.noted[0]), s.noted);
-  tabs.Students.push([NOTE, '', '', '', '', '']);
+  ok('Chaperone: the last good copy fills in if the Sorter breaks, allergies and all', kids().length === 3 && /Peanuts/.test(JSON.stringify(b.bundle)) && /Bees/.test(JSON.stringify(b.bundle)) && !/No Allergy/.test(JSON.stringify(b.bundle)) && /no Girls tab/.test(s.noted[0]), [b, s.noted]);
+  ok('Chaperone: and the data check says so', /couldn't be read, so this is the last student list/.test(JSON.stringify(b.bundle.check)), b.bundle.check);
+  s.mem.clear(); s.newRun();
+  const again = JSON.stringify(s.ctx.boards_().Trivia);
+  ok('Chaperone: so do the leaderboards\' names and buses', again === board, again);
+  ok('Chaperone: no keys, PINs or shirt sizes in the copies', !new RegExp([key(1), key(3), '1234', 'Shirt'].join('|')).test(JSON.stringify(s.props)));
+  forget(s);
   b = build();
-  ok('Chaperone: but not half a copy', /can't read the Sorter either/.test(b), b);
+  ok('Chaperone: with no copy yet, never half a list', /no Girls tab/.test(b), b);
 }
 
 // ---- a game

@@ -24,10 +24,10 @@ function makeServer(props) {
     'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Tired', 'Adj', 'Default', ''], ['Brave', 'Adj', 'Default', ''], ['Locked', 'Adj', 'Trivia', '500'], ['Student', 'Root', 'Default', ''],
       ['😊', 'Emoji', '', ''], ['', 'Emoji', '', ''], ['🏆', 'Emoji', 'Trivia', '500']],
     Itinerary: [['Date', 'Time', 'Bus', 'Item', 'Notes', 'Address'], ['Monday', '9:00 AM', 'All', 'Zoo & Garden', '', '1 Example St'], ['Monday', '1:00 PM', '2', 'Other bus lunch', '', '']],
-    Settings: [['demo day', 'Monday'], ['trip_active', 'TRUE']],
     Log_Titles: [['When', 'Name', 'Adj', 'Root']],
     Error_Log: [['When', 'Name', 'Error']]
-  }, Object.assign({ Trivia: 'https://script.google.com/macros/s/GAME/exec' }, props));
+  }, props || {});
+  Object.assign(s.trip, { on: 'Yes', demoDay: 'Monday', Trivia: 'https://script.google.com/macros/s/GAME/exec' });
   s.game = function (name, rows) { s.addBook(s.run('SCORE_SHEETS.' + name), rows ? { Scores: rows } : {}); };
   s.addBook(s.run('PEOPLE_SHEETS.portal'), { Itinerary: s.tabs.Itinerary });
   helpers.addScores(s, [['two@example.org', 'Trivia', 40]]);
@@ -141,7 +141,7 @@ function makeServer(props) {
   await p.waitForTimeout(400);
   await p.click('[data-do=launchGame][data-arg2=Trivia]');
   await p.waitForTimeout(500);
-  ok('a game opens inside the app', /Game here/.test(await p.frameLocator('#game-frame').locator('body').innerText()));
+  ok('a game opens inside the app, from this site', /DC Trivia/.test(await p.frameLocator('#game-frame').locator('#play').innerText()) && /\/games\/trivia\/$/.test(await p.evaluate(function () { return new URL(document.getElementById('game-frame').src).pathname; })));
   await p.click('[data-do=closeGame]');
   await p.waitForTimeout(400);
   await p.click('[data-do=launchGame][data-arg2=Wordly]');
@@ -265,10 +265,10 @@ function makeServer(props) {
     ok('a game nobody has played yet is fine', !/Trailblazer/.test(got(of(ONE))) && /Curator/.test(got(of(ONE))));
     g.run('SCORE_SHEETS.Artifact = "GONE"'); g.fresh();
     ok('a game that can\'t be read only locks its own titles', !/Curator/.test(got(of(ONE))) && /Fearless/.test(got(of(ONE))));
-    g.tabs.Settings = [['trip_active', 'FALSE']]; g.fresh();
+    g.trip.on = 'No'; g.fresh();
     ok('nothing is earned before the trip', got(of(ONE)) === '');
     // On the phone
-    g.tabs.Settings = [['demo day', 'Monday'], ['trip_active', 'TRUE']]; g.run('SCORE_SHEETS.Artifact = "BACK"'); g.addBook('BACK', {}); g.fresh();
+    g.trip.on = 'Yes'; g.run('SCORE_SHEETS.Artifact = "BACK"'); g.addBook('BACK', {}); g.fresh();
     const gc = await helpers.phone(browser, g, ok);
     const q = await gc.open(home + '?k=' + ONE);
     ok('the first open doesn\'t announce old titles', !/New title/.test(await text(q, '#toast-container')));
@@ -290,9 +290,9 @@ function makeServer(props) {
   }
 
   // ---- the ticker
-  s.tabs.Settings = [['trip_active', 'FALSE'], ['Trip Start Date', new Date('2030-06-03T04:00:00Z')]]; s.fresh();
+  Object.assign(s.trip, { on: 'No', demoDay: '', start: new Date('2030-06-03T04:00:00Z') }); s.fresh();
   ok('the server sends the first day of the trip', s.call(ONE, 'load').data.student.settings.tripStart === '2030-06-03');
-  s.tabs.Settings[1][1] = '6/3/30'; s.fresh();
+  s.trip.start = '6/3/30'; s.fresh();
   ok('typed as text too', s.call(ONE, 'load').data.student.settings.tripStart === '2030-06-03');
   p = await c.newPage();
   await p.clock.install({ time: new Date('2030-06-03T08:30:00') });

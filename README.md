@@ -19,8 +19,8 @@ The screens for the school trip apps, published with GitHub Pages so phones can 
 - The bottom of the Home screen says **Saved on this phone.** once both are saved.
 - An iPhone keeps a Home Screen app's storage separate from Safari's. After adding the app to the Home Screen, open it from the icon once on wifi.
 - The apps save the games on the phone too, a minute or so after opening on wifi. Scores wait on the phone and send themselves when there's signal.
-- An app opens a game from here once that game's script has answered the phone. Until then it opens the game's old page in Apps Script.
-- The games are only open on the trip's dates, or any day while `trip_active` is on in the student portal's **Settings** tab. The apps tell the phone, so this works with no signal too.
+- A game that isn't saved on the phone yet gets itself ready when someone opens it. That needs a signal.
+- The games are only open on the trip's dates, or any day while **Trip on** is Yes on the Trip Roster's **Settings** tab. The apps tell the phone, so this works with no signal too.
 - A game paused from the dashboard stays paused with no signal, once the phone has heard about it. A phone with no signal hears the next time it opens an app or the game with signal.
 - The weather, other players' art in Artsy Idler, and a leaderboard's newest scores need signal.
 

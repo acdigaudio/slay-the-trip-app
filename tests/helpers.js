@@ -88,9 +88,6 @@ function makeServer(app, tabs, props, others) {
   // Every script file in the app's folder shares one scope, as in Apps Script
   fs.readdirSync(code).filter(function (f) { return f.endsWith('.js'); })
     .forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(code, f), 'utf8'), ctx); });
-  // The Trip Roster: 'ROSTER' in others, or an empty one with no Settings tab yet
-  const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
-  if (rosterId) books[rosterId] = books.ROSTER || bookOf({});
   // The Sorter and the Chaperone Portal, unless a test adds its own: made from the app's tabs, or from ROSTER for a game
   const from = (others || {}).ROSTER || tabs;
   const students = function (boys) {
@@ -100,11 +97,15 @@ function makeServer(app, tabs, props, others) {
     };
   };
   const live = function (gets) { const t = {}; Object.keys(gets).forEach(function (n) { Object.defineProperty(t, n, { get: gets[n] }); }); return bookOf(t); };
+  // The Trip Roster: 'ROSTER' in others, or one whose Settings tab says what's in s.trip, such as { start: '6/7/2027', on: 'Yes' }
+  const trip = {};
+  const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
+  if (rosterId) books[rosterId] = books.ROSTER || live({ Settings: function () { return vm.runInContext('TRIP_SETTINGS', ctx).map(function (r) { return [r.row, trip[r.key] || '']; }); } });
   const people = vm.runInContext("typeof PEOPLE_SHEETS === 'object' ? PEOPLE_SHEETS : null", ctx);
   if (people && !books[people.sorter]) books[people.sorter] = live({ Girls: students(false), Boys: students(true) });
   if (people && !books[people.portal]) books[people.portal] = live({ Chaperones: function () { return from.Chaperones; }, Itinerary: function () { return tabs.Itinerary; }, Bestow_Title: function () { return tabs.Bestow_Title; } });
   return {
-    tabs: tabs, props: props, rosterId: rosterId, mem: mem, ctx: ctx, mail: mail, posts: [],
+    tabs: tabs, props: props, rosterId: rosterId, trip: trip, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     run: function (js) { return vm.runInContext(js, ctx); },
     newRun: function () { vm.runInContext("if (typeof scoreRowsRead_ !== 'undefined') scoreRowsRead_ = {}", ctx); }, // Google forgets variables between requests
@@ -157,7 +158,6 @@ async function phone(browser, server, ok) {
     if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
     if (c.servers[u] && r.request().method() === 'POST') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: c.servers[u].post(r.request().postData()) });
     if (c.photos && /ids\.si\.edu/.test(u)) return r.fulfill({ contentType: 'image/svg+xml', body: c.photos(u) });
-    if (/GAME/.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Game here</p>' });
     return r.abort();
   });
   c.signal = async function (on) { c.down = !on; await c.setOffline(!on); };
