@@ -320,7 +320,8 @@
         ['home', 'itinerary', 'games'].forEach(t => {
             const el = document.getElementById('nav-' + t);
             if(el) {
-               el.querySelector('.nav-icon').className = 'nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300';
+               // Home's icon is the logo, a picture, so it goes gray instead of changing color.
+               el.querySelector('.nav-icon').className = t === 'home' ? 'nav-icon w-[26px] h-[26px] grayscale opacity-50 transition-all duration-300' : 'nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300';
                el.querySelector('.nav-text').className = 'nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-widest';
             }
         });
@@ -330,6 +331,7 @@
             let color = tabId === 'home' ? 'text-indigo-600' : tabId === 'itinerary' ? 'text-emerald-500' : 'text-amber-500';
             const icon = activeNav.querySelector('.nav-icon');
             icon.classList.replace('text-slate-400', color);
+            icon.classList.remove('grayscale', 'opacity-50');
             icon.classList.add('animate-bounce-short');
             activeNav.querySelector('.nav-text').classList.replace('text-slate-400', color);
         }

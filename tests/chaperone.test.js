@@ -70,7 +70,7 @@ function makeServer() {
   ok('says it is offline', /Offline/.test(await text(p, '#status-text')), await text(p, '#status-text'));
   ok('font and logo are there with no signal', await p.evaluate(async function () {
     await document.fonts.ready;
-    return document.fonts.check('16px "Plus Jakarta Sans"') && document.querySelector('header img').naturalWidth > 0;
+    return document.fonts.check('16px "Plus Jakarta Sans"') && ['header img', '.nav-home img'].every(function (q) { return document.querySelector(q).naturalWidth > 0; });
   }));
   await p.click('[data-act=nav][data-view=roster]');
   ok('roster shows with no signal', /Zoë Test/.test(await text(p, '#roster-list')));

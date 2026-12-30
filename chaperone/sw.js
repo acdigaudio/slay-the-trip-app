@@ -9,7 +9,7 @@
 const VERSION = 'dev';
 const FILES = [
   './', 'app.js', 'config.js', 'styles.css', 'manifest.webmanifest',
-  'logo.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
+  'hawk.png', 'logo.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/plus-jakarta-sans.woff2', 'fonts/plus-jakarta-sans-ext.woff2'
 ];
 FILES.push('ticker.js', 'health.js', 'games.js', 'portal.js'); // from the shared folder. The publish workflow puts copies here.
