@@ -237,6 +237,18 @@ function makeServer() {
   await c.signal(true);
   await p.close();
 
+  // ---- scores come apart from everything else
+  ok('a dose never waits for the scores', !('scores' in JSON.parse(s.post(JSON.stringify({ cred: { k: PAT }, req: { checkData: true, split: true } })))));
+  const alone = JSON.parse(s.post(JSON.stringify({ cred: { k: PAT }, req: { scoresOnly: true, boards: true, health: null } })));
+  ok('the scores come by themselves', alone.scores.games.length > 0 && alone.boards.Trivia.length > 0 && !('bundle' in alone) && !('live' in alone), Object.keys(alone));
+  ok('not for a stranger', JSON.parse(s.post(JSON.stringify({ cred: { k: 'z'.repeat(32) }, req: { scoresOnly: true } }))).code === 'AUTH');
+  ok('a phone with an older screen still gets them', !!say(PAT).scores);
+  c.stall = /scoresOnly/;
+  p = await c.open(home + '?k=' + PAT);
+  ok('the app is up to date while the scores are still loading', await p.waitForFunction(function () { return document.getElementById('status-text').textContent.indexOf('Up to date') === 0; }, null, { timeout: 5000 }).then(function () { return true; }, function () { return false; }), await text(p, '#status-text'));
+  await p.close();
+  c.stall = null;
+
   // ---- the leaderboards
   s.tabs.Chaperones[1][4] = '1'; s.mem.delete('scores'); s.mem.delete('boards');
   p = await c.open(home + '?k=' + PAT);

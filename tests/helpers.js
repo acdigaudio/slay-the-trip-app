@@ -57,8 +57,8 @@ function makeServer(app, tabs, props, others) {
   const mem = new Map();
   const cache = {
     get: function (k) { return mem.has(k) ? mem.get(k) : null; },
-    put: function (k, v) { mem.set(k, v); },
-    putAll: function (o) { Object.keys(o).forEach(function (k) { mem.set(k, o[k]); }); },
+    put: function (k, v) { if (String(v).length > 100000) throw new Error('Argument too large: value'); mem.set(k, v); }, // Google's limit
+    putAll: function (o) { Object.keys(o).forEach(function (k) { cache.put(k, o[k]); }); },
     getAll: function (ks) { const o = {}; ks.forEach(function (k) { if (mem.has(k)) o[k] = mem.get(k); }); return o; },
     remove: function (k) { mem.delete(k); },
     removeAll: function (ks) { ks.forEach(function (k) { mem.delete(k); }); }
@@ -82,6 +82,7 @@ function makeServer(app, tabs, props, others) {
       getUuid: function () { return crypto.randomUUID(); },
       formatDate: function (d, tz, f) {
         const s = new Date(d).toLocaleDateString('en-CA', { timeZone: tz });
+        if (f === 'H') return String(Number(new Date(d).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit' }).slice(0, 2)));
         return f === 'yyyy' ? s.slice(0, 4) : s;
       }
     }
@@ -148,6 +149,7 @@ const site = http.createServer(function (q, a) {
 
 async function phone(browser, server, ok) {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  c.stall = null; // requests with this in them never get an answer
   c.down = false; c.portal = false; c.wait = 0;
   c.servers = {}; // more scripts, by address, such as the games'
   c.weather = null; // answers for the weather, such as { temperature: 71.6, weathercode: 0 }
@@ -156,6 +158,7 @@ async function phone(browser, server, ok) {
     const u = r.request().url();
     if (u === EXEC && c.wait) await new Promise(function (go) { setTimeout(go, c.wait); });
     if (c.down) return r.abort();
+    if (c.stall && u === EXEC && c.stall.test(r.request().postData())) return;
     if (u === EXEC && c.portal) return r.fulfill({ contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>Hotel wifi</h1>' });
     if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
     if (c.servers[u] && r.request().method() === 'POST') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: c.servers[u].post(r.request().postData()) });

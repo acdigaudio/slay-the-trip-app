@@ -506,6 +506,43 @@ function makeStudent() {
   A.ctx.UrlFetchApp = museums;
   A.mem.clear();
 
+  // ---------------------------------------------------------------- a busy breakfast: everyone shares one copy of the scores
+  const crowd = Array.from({ length: 150 }, function (x, i) { return ['Player ' + i, 'player' + i + '@example.org', ('p' + (1000 + i)).repeat(6)]; });
+  const rowsFor = {
+    Artsy: function (p, d, n) { return n > 1 ? null : [new Date(TUESDAY - d * DAY - n * 1000).toISOString(), p[0], p[1], 500, 'The Sad Dream of Toast', 'https://drive.google.com/thumbnail?id=' + 'x'.repeat(33) + '&sz=w800', '', 0]; },
+    Artifact: function (p, d, n) { return n ? null : [new Date(TUESDAY - d * DAY), p[0], p[1], 5 + d, 90]; },
+    Trivia: function (p, d, n) { return n ? null : [new Date(TUESDAY - d * DAY), p[0], p[1], 2, 'Monday', '']; },
+    Wordly: function (p, d, n) { return n > 2 ? null : [new Date(TUESDAY - d * DAY), p[0], p[1], 4, 'Monday', ['easy', 'medium', 'hard'][n]]; },
+    HMS2DC: function (p, d, n) { return [new Date(TUESDAY - d * DAY - n * 1000), p[0], p[1], true, 900 + n, 50, 6, 2, n + 1, 20]; }
+  };
+  Object.keys(rowsFor).forEach(function (g) {
+    const heads = S[g].run('SCORE_HEADERS').slice();
+    const scores = [heads];
+    crowd.forEach(function (p) { for (let d = 1; d < 5; d++) for (let n = 0; n < 4; n++) { const r = rowsFor[g](p, d, n); if (r) scores.push(r); } });
+    const game = makeGame({ Artsy: 'ArtsyIdler', Artifact: 'ArtifactInvestigator', Trivia: 'DCTrivia', Wordly: 'Wordly', HMS2DC: 'HMS2DC' }[g], { Scores: scores, 'Trivia Questions': questions }, {});
+    roster.Students.push.apply(roster.Students, crowd);
+    let reads = 0;
+    const read = game.ctx.openTable_;
+    game.ctx.openTable_ = function (ss, tab, h, create) { if (tab === 'Scores' && !create) reads++; return read(ss, tab, h, create); };
+    const all = crowd.map(function (p) { const a = game.ask(p[2], 'load'); if (g === 'Artsy') game.ask(p[2], 'gallery'); return a; });
+    ok(g + ': 150 phones, one read of the scores', reads === 1 && all.every(function (a) { return a.ok; }), { reads: reads, first: all[0].msg });
+    ok(g + ': and everyone gets their own', all.every(function (a) {
+      const d = a.data;
+      return { Artsy: function () { return d.mine.length === 8; }, Artifact: function () { return d.best === 9; }, Trivia: function () { return d.mine.length === 4 && d.board[0].totalScore === 8; }, Wordly: function () { return d.mine.length === 12; }, HMS2DC: function () { return d.trips === 4; } }[g]();
+    }), all[0].data);
+    ok(g + ': no emails reach the phones', !/@example/.test(JSON.stringify(all)));
+    roster.Students.length = 3;
+  });
+  const T = makeGame('DCTrivia', { 'Trivia Questions': questions, Scores: [['Time', 'Name', 'Email', 'Score', 'Day', 'Answers']] });
+  T.ask(ONE, 'load'); T.ask(TWO, 'load');
+  T.ask(ONE, 'save', { day: 'Tuesday', answers: ['Right & true 1'], at: TUESDAY });
+  clock += 1000;
+  ok('a new score shows for its player right away', T.ask(ONE, 'load').data.mine.length === 1 && T.ask(ONE, 'load').data.board[0].totalScore === 1);
+  T.tabs.Scores.length = 1;
+  clock += 299000;
+  ok('and one deleted in the sheet is gone in 5 minutes', T.ask(ONE, 'load').data.mine.length === 1 && (clock += 5000) && T.ask(ONE, 'load').data.mine.length === 0);
+  clock -= 305000;
+
   // ---------------------------------------------------------------- the scripts
   ok('a stranger gets nothing', S.Wordly.ask('9'.repeat(32), 'load').ok === false && !S.Wordly.ask('', 'load').data);
   ok('junk gets an error', JSON.parse(S.Wordly.post('{')).ok === false && S.Wordly.ask(ONE, 'toString').ok === false);

@@ -76,7 +76,32 @@ let opens = 0;
 const real = s.ctx.SpreadsheetApp.openById;
 s.ctx.SpreadsheetApp.openById = function (id) { if (id === s.id('Trivia')) opens++; return real(id); };
 s.ctx.warmUpGlobalCaches();
+ok('with no trip date the timer reads no scores', opens === 0, opens);
+const setNow = function (s, iso) { s.run('var realNow = realNow || Date.now; Date.now = function () { return ' + Date.parse(iso) + '; }; var RealDate = RealDate || Date; Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(Date.now()); } static now() { return ' + Date.parse(iso) + '; } }'); };
+s.trip.start = '6/7/2027'; s.trip.days = 4; s.mem.clear(); s.newRun();
+s.ctx.warmUpGlobalCaches();
+ok('nor on a day that isn\'t part of the trip', opens === 0, opens);
+setNow(s, '2027-06-08T03:30:00-04:00'); s.ctx.warmUpGlobalCaches();
+ok('nor at night', opens === 0, opens);
+setNow(s, '2027-06-10T06:00:00-04:00'); s.ctx.warmUpGlobalCaches();
 ok('one run reads each game\'s scores once, for the leaderboards and the titles', opens === 1, opens);
+
+// ---- with the timer running, phones never wait for the sheets
+[['Student', function (s) { return s.call ? s.call() : s.ctx.getInitialPayload(key(1)); }], ['Chaperone', function (s) { return s.ctx.sync({ k: key(9) }, { checkData: true, health: null }); }]].forEach(function (a) {
+  const s = start(a[0]);
+  s.trip.start = '6/7/2027';
+  const real = s.ctx.SpreadsheetApp.openById, own = s.ctx.SpreadsheetApp.getActiveSpreadsheet;
+  let opened = 0, phones = 0, timer = 0;
+  s.ctx.SpreadsheetApp.openById = function (id) { opened++; return real(id); };
+  for (let sec = 0; sec < 1800; sec += 20) {
+    setNow(s, new Date(Date.parse('2027-06-08T07:00:05-04:00') + sec * 1000).toISOString());
+    s.newRun();
+    opened = 0;
+    if (sec % 60 === 0) { s.ctx.warmUpGlobalCaches(); timer += opened; } else { a[1](s); phones += opened; }
+  }
+  ok(a[0] + ': the timer reads the sheets, and phones don\'t', phones === 0 && timer > 0, { phones: phones, timer: timer });
+  ok(a[0] + ': and not too often', timer <= 30 * 4, timer);
+});
 
 // ---- the itinerary
 s = start('Student');
