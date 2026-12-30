@@ -1,9 +1,13 @@
-# Quick checks on every pull request, and before anything is published to phones.
-# The full tests need the private slay-the-trip repo, so they run there.
+# Runs on every pull request, and before anything is published to phones.
+# The full tests need the private slay-the-trip repo. The secret SERVER_TOKEN lets them read it.
+# Without that secret, only the quick checks run.
 name: Checks
 on:
   pull_request:
   workflow_call:
+    secrets:
+      SERVER_TOKEN:
+        required: false
 permissions:
   contents: read
 jobs:
@@ -16,3 +20,48 @@ jobs:
         run: |
           for f in $(git ls-files '*.js'); do node --check "$f" || exit 1; done
       - run: node tests/ticker.test.js
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      READY: ${{ secrets.SERVER_TOKEN != '' }}
+    steps:
+      - if: env.READY != 'true'
+        run: echo "::notice::The full tests didn't run, because there's no SERVER_TOKEN secret. See the README."
+      - if: env.READY == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: slay-the-trip-app
+          persist-credentials: false
+      - if: env.READY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: acdigaudio/slay-the-trip
+          token: ${{ secrets.SERVER_TOKEN }}
+          path: slay-the-trip
+          fetch-depth: 0
+          persist-credentials: false
+      # Changes to both repos use branches with the same name, so test them together.
+      - name: Add the server's branch with the same name, if there is one
+        if: env.READY == 'true' && github.head_ref != ''
+        working-directory: slay-the-trip
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH" > /dev/null; then
+            git config user.name tests
+            git config user.email tests@example.org
+            git merge --quiet --no-edit "refs/remotes/origin/$BRANCH" > /dev/null 2>&1 || { git merge --abort; echo "::warning::That branch conflicts with main, so main was tested."; }
+          fi
+      - if: env.READY == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: slay-the-trip-app/package-lock.json
+      - if: env.READY == 'true'
+        working-directory: slay-the-trip-app
+        run: npm ci && npx playwright install --with-deps chromium
+      - if: env.READY == 'true'
+        working-directory: slay-the-trip-app
+        run: node tests/all.js

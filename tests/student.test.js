@@ -95,6 +95,7 @@ function makeServer(props) {
   await p.click('[data-do=openLeaderboardDrawer]');
   await p.waitForTimeout(400);
   await p.click('[data-do=setBoard][data-arg2=Trivia]');
+  ok('and says there\'s no signal', /No signal\. These are the last ones/.test(await text(p, '#toast-container')), await text(p, '#toast-container'));
   ok('leaderboards show the last scores', /Test <b>Two<\/b>/.test(await text(p, '#drawer-boards')), await text(p, '#drawer-boards'));
   await p.waitForTimeout(200); await shot(p, 'boards');
   await p.close();
@@ -304,6 +305,29 @@ function makeServer(props) {
   for (let i = 0; i < 20; i++) { await p.clock.runFor(4000); seen.push(await text(p, '#ticker-content')); }
   ok('scores show in the afternoon, with names as text', /DC TRIVIA LEADERS[^]*Test <b>Two<\/b>/i.test(seen.join()), seen);
   await p.close();
+
+  // ---- the weather comes straight to the phone
+  ok('the server never fetches the weather', !('weather' in s.call(ONE, 'load').data.ticker));
+  const ticks = async function (p) { const all = []; for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); all.push(await text(p, '#ticker-content')); } return all.join().replace(/\s+/g, ' '); };
+  const morning = async function () { const q = await c.newPage(); await q.clock.install({ time: new Date('2030-06-03T08:30:00') }); await q.goto(home + '?k=' + ONE); await q.waitForTimeout(500); return q; };
+  p = await morning();
+  let said = await ticks(p);
+  ok('no weather, no trouble', /Good morning/.test(said) && !/DC:/.test(said), said);
+  await p.close();
+  c.weather = { temperature: 71.6, weathercode: 0 };
+  p = await morning();
+  said = await ticks(p);
+  ok('the ticker shows the weather', /DC: 72°F \| \S+ Hanover: 72°F/.test(said), said);
+  await p.close();
+  await c.signal(false);
+  p = await morning();
+  ok('and keeps it with no signal', /DC: 72°F/.test(await ticks(p)));
+  await p.clock.setSystemTime(new Date('2030-06-03T13:00:00'));
+  await ticks(p);
+  ok('until it\'s old', !/DC:/.test(await ticks(p)));
+  await p.close();
+  await c.signal(true);
+  c.weather = null;
 
   // ---- the itinerary follows the clock, with the chaperone app's timing
   const plans = s.tabs.Itinerary;

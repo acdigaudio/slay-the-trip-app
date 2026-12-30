@@ -25,6 +25,8 @@
     idle: 90000, idleEco: 180000,  // every other screen
     dataEvery: 180000,             // ask for roster changes this often
     timeout: 30000,
+    scoresEvery: 600000,           // ask for the games' scores this often. The server reads them every 10 minutes at most.
+    scoresTimeout: 60000,          // they can be slow, and nothing waits for them
     spotEvery: 900000,             // send the bus's location this often, if this chaperone shares it
     batch: 25
   };
@@ -221,11 +223,11 @@
    * because Apps Script can't answer the check browsers make before sending JSON.
    * health is what the phone tells the dashboard about itself. See shared/health.js.
    */
-  function callServer(cred, req) {
+  function callServer(cred, req, timeout) {
     const health = Health.report({ saved: Offline.ready && S.saved, waiting: S.outbox.length });
     req = Object.assign({ health: health }, req);
     const ctl = new AbortController();
-    const timer = setTimeout(function () { ctl.abort(); }, TIMING.timeout);
+    const timer = setTimeout(function () { ctl.abort(); }, timeout || TIMING.timeout);
     return fetch(SERVER, { method: 'POST', body: JSON.stringify({ cred: cred, req: req }), credentials: 'omit', cache: 'no-store', signal: ctl.signal })
       .then(function (r) { return r.json(); })
       .then(function (res) { if (res && res.ok) Health.sent(req.health); return res; })
@@ -274,9 +276,9 @@
       liveV: S.liveV || '',
       medCursor: med.length && !Sync.medFull ? { n: med.length, lastId: med[med.length - 1].id } : null,
       titleV: S.live.titleV || '',
+      split: true, // the scores come by themselves. See loadScores.
       outbox: batch
     };
-    if (opts.boards) req.boards = true;
     const spot = Share.spot;
     if (Share.off) req.spotOff = true;
     else if (spot) req.spot = spot;
@@ -293,12 +295,11 @@
       else { Sync.fails = 0; Sync.why = ''; }
       if (wantData) Sync.lastData = Date.now();
       if (opts.force) toast('Up to date', 'ok');
-      if (opts.boards) boardsCame(!!res.boards);
+      if (wantData) loadScores(!!opts.force);
       flushOrphan();
     }).catch(function (err) {
       Sync.fails++;
       Sync.why = 'net';
-      if (opts.boards) boardsCame(false);
       if (window.console) console.warn('Sync failed: ' + (err && err.message || err));
       if (opts.force) toast(navigator.onLine === false ? 'No signal. Showing what\'s saved on this phone.' : 'Couldn\'t reach the server. It will keep trying.', 'warn');
       if (!S.bundle) splashError();
@@ -313,6 +314,30 @@
     });
   }
 
+  let scoresAt = 0; // when this phone last asked
+  /** Gets the games' scores on their own, so a dose never waits for them to be read. */
+  function loadScores(now) {
+    if (!now && Date.now() - scoresAt < TIMING.scoresEvery) return;
+    scoresAt = Date.now();
+    askScores({}).catch(function () { scoresAt = 0; }); // tries again with the next roster check
+  }
+  function askScores(more) {
+    const who = owner();
+    return callServer(S.cred, Object.assign({ health: null, scoresOnly: true, dataV: 'skip', liveV: S.liveV }, more), TIMING.scoresTimeout).then(function (res) {
+      if (!res || res.ok !== true) throw new Error(res && res.msg || 'The server had a problem.');
+      if (S.stopped || owner() !== who) return false; // someone else opened the app meanwhile
+      const before = JSON.stringify(S.scores && S.scores.trip);
+      if (res.scores) S.scores = res.scores;
+      if (res.boards) S.boards = res.boards;
+      saveMeta();
+      if (JSON.stringify(S.scores && S.scores.trip) !== before) { // the games' switch or the demo day changed
+        Games.setTrip(tripDates());
+        if (S.ix) render(S.view);
+      }
+      return !!res.boards;
+    });
+  }
+
   /** Applies a sync answer. Returns true if the server took any of the taps we sent. */
   function applySync(res, wantData, batch) {
     S.skew = res.now - Date.now();
@@ -320,8 +345,6 @@
     const userChanged = !S.user || !res.user || JSON.stringify(S.user) !== JSON.stringify(res.user);
     S.user = res.user;
     if (res.games) { S.games = res.games; S.play = res.play || ''; S.support = res.support || ''; saveGames().then(function () { return Games.setPaused(res.paused); }).then(Games.prepare); }
-    if (res.scores) S.scores = res.scores;
-    if (res.boards) S.boards = res.boards;
     S.lastOk = nowMs();
 
     const accepted = dict();
@@ -1663,7 +1686,7 @@
   function openBoards() {
     openSheet(sheetHead('<span class="inline-flex items-center gap-2">' + ic('trophy', 'text-amber-500 text-3xl') + ' Leaderboards</span>') + '<div id="boards" class="p-5 pb-10"></div>');
     drawBoards('Loading the scores…');
-    syncNow({ boards: true });
+    askScores({ boards: true }).then(boardsCame, function () { boardsCame(false); });
   }
   function drawBoards(message) {
     const el = $('boards');
@@ -1672,8 +1695,9 @@
   /** After asking the server for them. */
   function boardsCame(ok) {
     if (!$('boards') || $('sheet').classList.contains('hidden')) return;
-    drawBoards('Couldn\'t load the scores. Check your signal and try again.');
-    if (!ok && S.boards) toast('No signal. These are the last scores this phone saw.', 'warn');
+    const why = Portal.scoresLate();
+    drawBoards(why + ' Try again in a minute.');
+    if (!ok && S.boards) toast(why + ' These are the last ones this phone saw.', 'warn');
   }
   /** shared/games.js saves the games on the phone. They get the play key, never this person's own key: that one opens health information. */
   function saveGames() { return Games.start(S.play ? S.games : {}, S.play, Portal.note).then(function () { return Games.setTrip(tripDates()); }); }
@@ -2155,13 +2179,14 @@
   /** Checks a new link with the server before anything already saved on this phone is touched. */
   function openNewLink() {
     $('splash-msg').textContent = 'Loading the trip…';
-    callServer({ k: newKey }, { checkData: true, dataV: '', liveV: '' }).then(function (res) {
+    callServer({ k: newKey }, { checkData: true, split: true, dataV: '', liveV: '' }).then(function (res) {
       if (res && res.code === 'AUTH') { badLink(); return; }
       if (!res || res.ok !== true) throw new Error(res && res.msg || 'The server had a problem.');
       handOver(newKey, res.user);
       begin(newKey);
       Sync.lastTry = Sync.lastData = Date.now();
       applySync(res, true, []);
+      loadScores(true);
       updateStatus();
       if (S.outbox.length) syncNow({}); else schedule();
       flushOrphan();

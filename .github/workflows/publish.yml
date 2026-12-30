@@ -13,6 +13,8 @@ concurrency:
 jobs:
   check:
     uses: ./.github/workflows/checks.yml
+    secrets:
+      SERVER_TOKEN: ${{ secrets.SERVER_TOKEN }}
   publish:
     needs: check
     runs-on: ubuntu-latest

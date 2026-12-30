@@ -187,7 +187,7 @@ async function buttons(browser) {
   ok('says which app a pause didn\'t reach', await says(/Didn't reach Artsy Idler \(Needs its new version deployed\)/) && apps.STUDENT.props.PAUSED_GAMES === 'Wordly,Artsy');
   await game('Wordly').locator('button', { hasText: 'Unpause' }).click();
   await p.waitForFunction(function () { return Array.from(document.querySelectorAll('.tiles .card')).some(function (c) { return /Wordly/.test(c.innerText) && /\nPause$/.test(c.innerText.trim()); }); });
-  ok('unpauses one and leaves the other', apps.WORDLY.props.PAUSED_GAMES === '' && apps.CHAPERONE.props.PAUSED_GAMES === 'Artsy');
+  ok('unpauses one and leaves the other', !('PAUSED_GAMES' in apps.WORDLY.props) && apps.CHAPERONE.props.PAUSED_GAMES === 'Artsy');
   ok('nothing runs off the side with everything open', await p.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }));
 
   // The apps answer anyone on the internet

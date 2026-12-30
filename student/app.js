@@ -28,7 +28,8 @@
     // What it says and when comes from shared/ticker.js. This page adds the weather and the looks.
     let tickerItems = [];
     let tickerTimer;
-    let tickerData = null; // the last weather and scores this phone got
+    let tickerData = null; // the last scores this phone got
+    let weather = null;    // the last weather, as { at, dc, dcCode, hanover, hanCode }
     let tickerTurn = 0;    // times around, so each one has a different fact and game
 
     let batterySaverEnabled = safeStorageGet('hms_battery_saver') === 'true';
@@ -131,6 +132,7 @@
             try { games = JSON.parse(safeStorageGet('hms_games')) || {}; } catch(e) {}
             Games.start(games, injectedKey, Portal.note).then(() => Games.setTrip(tripDates(studentData && studentData.settings)));
             try { initializeData(JSON.parse(localStudentData), true); } catch(e) { console.error("Cache parsing error", e); Health.note('Open the saved data', e); }
+            try { weather = JSON.parse(safeStorageGet('hms_weather')); } catch(e) {}
             try {
                 const ticker = JSON.parse(safeStorageGet('hms_ticker'));
                 if (ticker) { globalLeaderboardCache = ticker.leaderboards || null; buildTickerSlides(ticker); }
@@ -174,6 +176,7 @@
             safeStorageSet('hms_games', JSON.stringify(payload.games));
             games = payload.games || {};
             Games.start(games, injectedKey, Portal.note).then(() => Games.setTrip(tripDates(payload.student.settings))).then(() => Games.setPaused(payload.paused)).then(() => Games.prepare());
+            loadWeather();
             showOfflineBadge(false);
             const shownBefore = JSON.stringify([studentData && studentData.bus, cachedItinerary]);
             cachedItinerary = payload.itinerary;
@@ -349,7 +352,7 @@ function getWeatherIcon(code) {
         return 'partly_cloudy_day'; 
     }
 
-// Starts the ticker with new weather and scores.
+// Starts the ticker with new scores.
 function buildTickerSlides(data) {
     tickerData = data;
     fillTicker();
@@ -357,9 +360,28 @@ function buildTickerSlides(data) {
     startTickerLoop();
 }
 
+// The phone asks for the weather itself, so a slow weather site never holds up the trip data.
+// The ticker picks it up the next time around.
+const WEATHER = 'https://api.open-meteo.com/v1/forecast?current_weather=true&temperature_unit=fahrenheit&';
+let weatherTried = 0;
+function loadWeather() {
+    if (Date.now() - Math.max(weatherTried, weather ? weather.at : 0) < 30 * 60000) return;
+    weatherTried = Date.now();
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    Promise.all(['latitude=38.8951&longitude=-77.0364', 'latitude=42.1151&longitude=-70.8398'].map(place =>
+        fetch(WEATHER + place, { credentials: 'omit', signal: ctl.signal }).then(r => r.json()).then(r => r.current_weather)
+    )).then(([dc, hanover]) => {
+        const now = { at: Date.now(), dc: Math.round(dc.temperature), dcCode: dc.weathercode, hanover: Math.round(hanover.temperature), hanCode: hanover.weathercode };
+        if (isNaN(now.dc) || isNaN(now.hanover)) return;
+        weather = now;
+        safeStorageSet('hms_weather', JSON.stringify(weather));
+    }).catch(() => { weatherTried = 0; }).finally(() => clearTimeout(timer)); // tries again with the next load
+}
+
 function tickerWeather() {
-    const w = tickerData && tickerData.weather;
-    if (!w || Date.now() - tickerData.at > 3 * 3600000) return ''; // old weather is worse than none
+    const w = weather;
+    if (!w || Date.now() - w.at > 3 * 3600000) return ''; // old weather is worse than none
     return `<span class="inline-flex items-center flex-wrap justify-center gap-1.5"><span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.dcCode)}</span> <span class="text-sky-100">DC:</span> <strong class="text-white">${w.dc}°F</strong> <span class="mx-1.5 text-slate-600">|</span> <span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.hanCode)}</span> <span class="text-sky-100">Hanover:</span> <strong class="text-white">${w.hanover}°F</strong></span>`;
 }
 
@@ -942,8 +964,9 @@ function openLeaderboardDrawer() {
         globalLeaderboardCache = data;
         drawBoards();
     }).catch(() => {
-        if (globalLeaderboardCache) { showToast("No signal. These are the last scores this phone saw.", "error"); return; }
-        drawBoards('Failed to load scores. Check cell service!');
+        const why = Portal.scoresLate();
+        if (globalLeaderboardCache) { showToast(why + ' These are the last ones this phone saw.', 'error'); return; }
+        drawBoards(why + ' Try again in a minute.');
     });
 }
 
