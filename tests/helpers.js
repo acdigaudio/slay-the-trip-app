@@ -22,6 +22,7 @@ function makeServer(app, tabs, props, others) {
         getName: function () { return name; },
         getLastRow: function () { return g().length; },
         getMaxRows: function () { return 1000; },
+        getMaxColumns: function () { return 40; },
         getLastColumn: function () { return g().length ? g()[0].length : 0; },
         setFrozenRows: function () {},
         setColumnWidth: function () { return s; },

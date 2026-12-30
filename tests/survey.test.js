@@ -1,6 +1,6 @@
 /*
  * Checks the survey (Survey/ in slay-the-trip) with made-up students: answers save
- * once and in the right columns, nobody waits for someone else's receipt email, and
+ * once and in the right columns, links and reminders reach the right ones, nobody waits for someone else's receipt email, and
  * the page copes when Google is busy.
  * The server code is read from slay-the-trip, next to this repo, or SERVER_REPO.
  */
@@ -23,7 +23,7 @@ const col = function (name) { return HEADERS.indexOf(name); };
 
 /** Ten made-up girls. s.steps lists what happened, in order. */
 function start() {
-  const rows = [HEADERS];
+  const rows = [HEADERS.slice()];
   for (let i = 1; i <= 10; i++) rows.push(['Student ' + i, 'Female', 's' + i + '@example.org', key(i), true, '', 'note ' + i, '', '', '', '', '', '', '', '', '', 'Yes']);
   const s = helpers.makeServer('Survey', { 'Student Data': rows }, {});
   s.steps = [];
@@ -81,6 +81,60 @@ function says(work) { try { work(); return ''; } catch (e) { return e.message; }
   s.busy = true;
   ok('a long wait gets a clear message and saves nothing', /survey is busy/.test(says(function () { s.ctx.processSubmission(answers(1)); })) && s.row(1)[col('Submitted')] === '');
 
+  // ---- sending links and reminders
+  const mailing = function () {
+    const s = start();
+    s.alerts = [];
+    s.yes = true;
+    s.ctx.SpreadsheetApp.getUi = function () { return { ButtonSet: { YES_NO: 1 }, Button: { YES: 'yes' }, alert: function (a, b) { s.alerts.push(b || a); return s.yes ? 'yes' : 'no'; } }; };
+    const send = s.ctx.MailApp.sendEmail;
+    s.quota = 1500;
+    s.ctx.MailApp.getRemainingDailyQuota = function () { return s.quota; };
+    s.ctx.MailApp.sendEmail = function (to, subject, body) { if (!/@/.test(to)) throw new Error('Invalid email: ' + to); send(to, subject, body); };
+    for (let i = 1; i <= 10; i++) s.row(i)[col('Sent Link')] = '';
+    s.to = function () { return s.mail.map(function (m) { return m.to.split('@')[0]; }).join(); };
+    s.last = function () { return s.alerts[s.alerts.length - 1]; };
+    return s;
+  };
+  s = mailing();
+  s.row(3)[col('Email')] = 'not an address';
+  s.row(4)[col('Traveling')] = 'No';
+  s.row(5)[col('Key')] = '';
+  s.yes = false;
+  s.run('sendMagicLinks()');
+  ok('Send Links asks first, and No sends nothing', /8 students/.test(s.alerts[0]) && s.mail.length === 0, s.alerts);
+  s.yes = true;
+  s.run('sendMagicLinks()');
+  ok('a bad address is skipped and named, and everyone after it gets a link', s.to() === 's1,s2,s6,s7,s8,s9,s10' && /Student 3 \(not an address\)/.test(s.last()) && s.row(3)[col('Sent Link')] === '', s.last());
+  ok('each link has that student\'s own key', s.mail[1].body.includes('?k=' + key(2)) && s.row(2)[col('Sent Link')] === true);
+  s.row(3)[col('Email')] = 's3@example.org';
+  s.run('sendMagicLinks()');
+  ok('running it again reaches only the ones still waiting', s.to() === 's1,s2,s6,s7,s8,s9,s10,s3', s.to());
+  s.run('sendMagicLinks()');
+  ok('and then nobody', s.mail.length === 8 && /already has/.test(s.last()));
+
+  s.mail.length = 0;
+  s.row(1)[col('Submitted')] = true;
+  s.row(6)[col('Sent Link')] = '';
+  s.row(7)[col('Email')] = 'broken';
+  s.run('sendReminders()');
+  ok('reminders go only to students with a link who haven\'t submitted', s.to() === 's2,s3,s8,s9,s10', s.to());
+  ok('and say who couldn\'t be reached, and who never got a link', /Student 7 \(broken\)/.test(s.last()) && s.alerts.some(function (a) { return /1 student never got a link/.test(a); }), s.alerts);
+  const at = s.row(0).indexOf('Last Reminder');
+  ok('the date is in its own new column', at === HEADERS.length && !!s.row(2)[at] && !s.row(7)[at], s.row(0));
+  s.row(7)[col('Email')] = 's7@example.org';
+  s.run('sendReminders()');
+  ok('nobody gets two in one day', s.to() === 's2,s3,s8,s9,s10,s7', s.to());
+  s.run('sendReminders()');
+  ok('and it says so', s.mail.length === 6 && /reminded today/.test(s.last()), s.last());
+  s.row(2)[at] = new Date(Date.now() - 2 * 86400000);
+  s.run('sendReminders()');
+  ok('they can be reminded again another day', s.to() === 's2,s3,s8,s9,s10,s7,s2');
+  s = mailing();
+  s.quota = 4;
+  s.run('sendMagicLinks()');
+  ok('it stops at Google\'s daily limit and says how many are left', s.mail.length === 4 && /6 still to send/.test(s.last()), s.last());
+
   // ---- the page
   const browser = await chromium.launch();
   const open = async function (s, refuse) {
@@ -105,7 +159,8 @@ function says(work) { try { work(); return ''; } catch (e) { return e.message; }
       window.google = { script: { run: runner() } };
     });
     const html = fs.readFileSync(path.join(REPO, 'Survey', 'Index.html'), 'utf8')
-      .replace(/<\?!= healthPage_\(key\) \?>/, '').replace(/<\?= key \?>/g, key(1)).replace(/<\?= appName \?>/g, 'Monumental Survey');
+      .replace(/<\?!= healthPage_\(key\) \?>/, '').replace(/<\?= key \?>/g, key(1)).replace(/<\?= appName \?>/g, 'The DC Survey');
+    await p.route('https://www.hanoverschools.org/**', function (r) { return r.abort(); });
     await p.route('http://survey.test/', function (r) { return r.fulfill({ contentType: 'text/html', body: html }); });
     await p.goto('http://survey.test/');
     return p;
@@ -118,6 +173,8 @@ function says(work) { try { work(); return ''; } catch (e) { return e.message; }
   };
   s = start();
   let p = await open(s, { getStudentInitialData: 2, processSubmission: 2 });
+  ok('the name shows even when the school\'s logo can\'t load', (await p.textContent('.brand')).trim() === 'The DC Survey' && await p.locator('.brand img').count() === 0);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/survey.png' });
   await fill(p);
   await p.waitForSelector('#message-card:not(.hidden)');
   ok('when Google is busy, the page tries again by itself', /receipt has been sent/.test(await p.textContent('#message-body')) && p.alerts.length === 0 && s.row(1)[col('Shirt Size')] === 'Adult L', p.alerts);
