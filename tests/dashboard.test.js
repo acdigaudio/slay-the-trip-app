@@ -137,6 +137,7 @@ async function buttons(browser) {
   apps.CHAPERONE.post = post;
   mem.clear(); kept.forEach(function (v, k) { mem.set(k, v); });
 
+  await p.click('#tab-tools');
   const find = async function (name) { await p.fill('#search', name); return p.locator('.line', { hasText: name }).last(); };
   const says = async function (re, ms) { return p.waitForFunction(function (src) { return new RegExp(src).test(document.querySelector('main').innerText); }, re.source, { timeout: ms || 5000 }).then(function () { return true; }, function () { return false; }); };
   let row = await find('Ana Example');
@@ -179,6 +180,7 @@ async function buttons(browser) {
   ok('and the old one is refused, so that phone erases its copy', share(key(8), 38.9, 1).code === 'AUTH');
   await p.locator('.ask button', { hasText: 'OK' }).click();
 
+  await p.click('#tab-today');
   const game = function (n) { return p.locator('.tiles .card', { hasText: n }); };
   await game('Wordly').locator('button').click();
   ok('pauses a game in the game and both apps', await says(/Paused since/) && ['WORDLY', 'STUDENT', 'CHAPERONE'].every(function (a) { return apps[a].props.PAUSED_GAMES === 'Wordly'; }), await game('Wordly').innerText());
@@ -211,14 +213,224 @@ async function buttons(browser) {
   await p.close();
 }
 
+/** The wipe tools, with the real scripts of the student app, the chaperone app and a game. */
+async function wiping(browser) {
+  const key = function (n) { return String(n).repeat(32); };
+  const tabs = { Problems: [['Time', 'App', 'Type', 'Where', 'What Happened', 'Times', 'People', 'Names', 'Phone', 'Version', 'Fixed'], [back(5), 'Wordly', 'App error', 'Save', 'Oops', 1, 1, '', '', '', '']], 'Button Log': [['Time', 'Button', 'For', 'Result']] };
+  const s = makeServer(tabs);
+  const B = s.run('WIPE_BOOKS');
+  const HEALTH_ID = '1ZXJyS85b5PnCk8H1N7qQIVSKX5wVRAwz7Hv2Rv9q0Js';
+  const score = function (n) { return [['Time', 'Name', 'Email', 'Score', 'Day', 'Difficulty'], [new Date(), 'Ana Example', 'ana@example.org', n, 'Monday', 'easy']]; };
+  const heads = ['Student Name', 'Chaperone', 'Room #', 'Bus #', 'Roomy 1', 'Email', 'Allergy/Food Restriction', 'Shirt Size', 'Choice 1', 'Choice 2', 'Choice 3', 'Choice 4', 'Choice 5', 'Choice 6', 'DNR', 'Key', 'Note'];
+  const student = function (n, k) { return [n, 'Pat Example', 'G1', '1', '=ROOMY()', mail(n), 'Peanuts', 'Adult M', 'Zed', '', '', '', '', '', 'Yan', key(k), 'mine']; };
+  const run = 'G01_Quick_n2_z0_at2612291000';
+  const fill = function () {
+    const b = {
+      sorter: { Girls: [heads.slice(), student('Ana Example', 1), student('Cam Example', 2)], Boys: [heads.slice(), student('Ben Example', 3)], Overrides: [[], ['Ana Example', 'Cam Example']], 'My notes': [['Keep me'], ['please']] },
+      survey: { 'Student Data': [['Student Name', 'Gender', 'Email', 'Key', 'Sent Link', 'Shirt Size', 'Allergy/Food Restrictions', 'Choice 1', 'Choice 2', 'Choice 3', 'Choice 4', 'Choice 5', 'Choice 6', 'DNR', 'Submitted', 'Traveling'],
+        ['Ana Example', 'F', 'ana@example.org', key(1), true, 'Adult M', 'Peanuts', 'Zed', '', '', '', '', '', '', true, 'Yes'], ['Cam Example', 'F', 'cam@example.org', key(2), true, '', '', '', '', '', '', '', '', '', false, 'Yes']] },
+      portal: { Chaperones: [['Name', 'Email', 'Role', 'Bus Override', 'Key'], ['Pat Example', 'pat@example.org', 'Nurse', '2', key(8)]], Itinerary: [['Date', 'Time', 'Item'], ['6/7/2027', '9:00 AM', 'Bus']],
+        Medications: [['Student Name', 'Medication', 'Dose', 'Time', 'Monday'], ['Ana Example', 'Advil', '1', 'AM', 'x']],
+        Med_Log: [['Logged At', 'Given At', 'For Date', 'Slot', 'Student Name', 'Medication', 'Dose', 'Given By', 'Role', 'Status', 'Entry ID', 'Undoes Entry'], [new Date(), new Date(), '2027-06-07', 'AM', 'Ana Example', 'Advil', '1', 'Pat Example', 'Nurse', 'Given', 'abcdefgh1', '']],
+        Bestow_Title: [['Timestamp', 'Given By', 'Student Name', 'Adj or Root', 'Title', 'Entry ID'], [new Date(), 'Pat Example', 'Ana Example', 'Adj', 'Kind', 'abcdefgh2']] },
+      student: { 'Master Titles': [['Title Name', 'Type', 'Unlock', 'Threshold'], ['Sleepy', 'Adj', 'Default', ''], ['Hawk', 'Root', 'Default', '']], Log_Titles: [['Time', 'Name', 'Adjective', 'Root'], [new Date(), 'Ana Example', 'Sleepy', 'Hawk']] },
+      Trivia: { Scores: score(5), 'Trivia Questions': [['Day', 'Question'], ['Monday', 'Who?']] }, Artsy: { Scores: score(9), Progress: [['Time', 'Name', 'Email', 'Save Data'], [new Date(), 'Ana Example', 'ana@example.org', '{}']] },
+      Artifact: { Scores: score(3) }, Wordly: { Scores: score(2) }, Trail: { Scores: [['Time', 'Name', 'Email', 'Completed']] }
+    };
+    return b;
+  };
+  const books = fill();
+  const copies = [];
+  let failCopy = '';
+  const open_ = s.ctx.SpreadsheetApp.openById;
+  const active = s.ctx.SpreadsheetApp.getActiveSpreadsheet();
+  const copyable = function (book, title, data) {
+    book.copy = function (name) {
+      if (title === failCopy) throw new Error('Service error: Drive');
+      copies.push({ title: title, name: name, data: JSON.parse(JSON.stringify(data)) });
+      return { getUrl: function () { return 'https://docs.google.com/spreadsheets/d/COPY' + copies.length + '/edit'; } };
+    };
+    return book;
+  };
+  copyable(active, 'dashboard', tabs);
+  s.ctx.SpreadsheetApp.getActiveSpreadsheet = function () { return active; };
+  s.ctx.SpreadsheetApp.openById = function (id) { const n = Object.keys(books).find(function (x) { return B[x].id === id; }); return n ? copyable(open_(id), n, books[n]) : open_(id); };
+  const others = {}; others[HEALTH_ID] = tabs;
+  Object.keys(books).forEach(function (n) { s.addBook(B[n].id, books[n]); others[B[n].id] = books[n]; });
+  const url = function (n) { return 'https://script.google.com/macros/s/' + n + '/exec'; };
+  Object.assign(s.props, { Student: url('STUDENT'), Chaperone: url('CHAPERONE') });
+  Object.assign(s.trip, { start: '6/7/2027', on: 'Yes', Artsy: url('ARTSY'), Artifact: url('ARTIFACT'), Trivia: url('TRIVIA'), Wordly: url('WORDLY'), HMS2DC: url('TRAIL') });
+  const apps = {
+    STUDENT: helpers.makeServer('Student', books.student, { APP_URL: 'https://app.test/student/' }, others),
+    CHAPERONE: helpers.makeServer('Chaperone', books.portal, { APP_URL: 'https://app.test/chaperone/', STUDENT_SHEET_ID: B.student.id }, others),
+    ARTSY: helpers.makeServer('ArtsyIdler', books.Artsy, {}, others), WORDLY: helpers.makeServer('Wordly', books.Wordly, {}, others),
+    TRIVIA: helpers.makeServer('DCTrivia', books.Trivia, {}, others), ARTIFACT: helpers.makeServer('ArtifactInvestigator', books.Artifact, {}, others), TRAIL: helpers.makeServer('HMS2DC', books.Trail, {}, others)
+  };
+  Object.keys(apps).forEach(function (a) { apps[a].trip.start = '6/7/2027'; });
+  const down = new Set();
+  const answer = function (q) {
+    const n = /s\/(\w+)\/exec/.exec(q.url), app = n && apps[n[1]];
+    const text = q.method !== 'post' ? '{"ok":true}' : !app || down.has(n[1]) ? '<h1>Busy</h1>' : app.post(q.payload);
+    return { getContentText: function () { return text; }, getResponseCode: function () { return 200; } };
+  };
+  s.ctx.UrlFetchApp = { fetch: function (u) { return answer({ url: u }); }, fetchAll: function (l) { return l.map(answer); } };
+
+  ok('the score sheets are the ones the apps read', ['Trivia', 'Artsy', 'Artifact', 'Wordly', 'Trail'].every(function (g) { return apps.STUDENT.run('SCORE_SHEETS.' + g) === B[g].id; }));
+  const runOk = /_n\d+_/.test(run) && s.run('RUN_TAB').test(run) && s.run('RUN_TAB').test('B02_Custom_n66_z0_o15_m0_f71_ar21_ab49_xb8_dnr0_bad0_rp14_rt16_p5_rs1_at2612291002') && !['Girls', 'Boys', 'Overrides', 'Keep Apart', 'My notes', 'G01', 'B1_notes'].some(function (n) { return s.run('RUN_TAB').test(n); });
+  ok('only saved runs look like saved runs', runOk);
+  books.sorter[run] = [['Student'], ['Ana Example']];
+
+  // Everyone opens their app, so each one has its own copies
+  const student1 = function () { return JSON.parse(apps.STUDENT.post(JSON.stringify({ cred: { k: key(1) }, fn: 'load' }))); };
+  const chap = function () { return JSON.parse(apps.CHAPERONE.post(JSON.stringify({ cred: { k: key(8) }, req: { checkData: true, boards: true } }))); };
+  const wordly = function () { return JSON.parse(apps.WORDLY.post(JSON.stringify({ k: key(1), fn: 'load' }))); };
+  ok('before: the apps have the students, rooms and scores', student1().data.student.room === 'G1' && /Peanuts/.test(chap().bundle || JSON.stringify(chap())) && wordly().data.mine.length === 1 && 'BACKUP_roster' in apps.STUDENT.props && 'BACKUP_students' in apps.CHAPERONE.props && 'BACKUP_players' in apps.WORDLY.props, [student1(), chap()]);
+
+  const p = await open(browser, s);
+  await p.click('#tab-tools');
+  const card = p.locator('.wipe');
+  const says = async function (re) { return p.waitForFunction(function (src) { return new RegExp(src).test((document.querySelector('.wipe') || {}).innerText); }, re.source, { timeout: 8000 }).then(function () { return true; }, function () { return false; }); };
+  const press = function (text) { return card.locator('button', { hasText: text }).click(); };
+  const was = JSON.stringify(books);
+  ok('nothing is ticked at first, and there\'s nothing to press', await card.locator('input:checked').count() === 0 && await card.locator('button').isDisabled());
+  await p.check('#wipe-students');
+  ok('the student list takes the answers and rooms along', await p.isChecked('#wipe-answers') && await p.isDisabled('#wipe-rooms') && !await p.isChecked('#wipe-scores'));
+  await p.uncheck('#wipe-students');
+  ok('and lets go of them again', await card.locator('input:checked').count() === 0);
+  await p.check('#wipe-all');
+  ok('Everything ticks every part', await card.locator('input:checked').count() === 8);
+  await p.uncheck('#wipe-all');
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/wipe-pick.png' });
+
+  // The scores alone
+  await p.check('#wipe-scores');
+  await press('Review');
+  ok('it says what\'s there before anything is erased', await says(/4 scores, 1 saved Artsy Idler game/) && JSON.stringify(books) === was, await card.innerText());
+  ok('and waits for the word', await card.locator('.danger').isDisabled());
+  await p.fill('#wipe-word', 'wip');
+  await p.click('#refresh');
+  await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  ok('a refresh doesn\'t lose what was typed', await p.inputValue('#wipe-word') === 'wip' && await card.locator('.danger').isDisabled());
+  await p.fill('#wipe-word', 'wipe');
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/wipe-review.png' });
+  await press('Save backups');
+  ok('the scores go, and the page links the backups', await says(/Erased\s+Game scores and leaderboards/) && await card.locator('a').count() === 5 && books.Wordly.Scores[1].every(function (x) { return x === ''; }) && books.Artsy.Progress[1].every(function (x) { return x === ''; }), await card.innerText());
+  ok('headers, questions and everything else stay', books.Wordly.Scores[0][0] === 'Time' && books.Trivia['Trivia Questions'].length === 2 && ['sorter', 'survey', 'portal', 'student'].every(function (b) { return JSON.stringify(books[b]) === JSON.stringify(JSON.parse(was)[b]); }));
+  ok('the backups were made first', copies.length === 5 && copies.find(function (c) { return c.title === 'Wordly'; }).data.Scores[1][3] === 2);
+  ok('the game forgets the old scores right away', wordly().data.mine.length === 0);
+  ok('but still knows its players', 'BACKUP_players' in apps.WORDLY.props);
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/wipe-done.png' });
+  await press('OK');
+  apps.WORDLY.post(JSON.stringify({ k: key(1), fn: 'save', args: { difficulty: 'easy', guesses: 3, at: Date.now() } }));
+  ok('a new score goes right under the headers', books.Wordly.Scores[1][3] === 3, books.Wordly.Scores);
+
+  // Things that have to stop it
+  const same = JSON.stringify(books);
+  const no = function (ids, word) { const r = s.ctx.wipe(ids, word === undefined ? 'WIPE' : word); return r.no && JSON.stringify(books) === same ? r.no : 'IT WIPED ' + JSON.stringify(r); };
+  ok('the server checks the word too', /Type WIPE/.test(no(['rooms'], 'yes')) && /Type WIPE/.test(no(['rooms'], '')));
+  ok('and what was picked', /Pick/.test(no([])) && /Pick/.test(no(['rooms', 'chaperones'])) && /Pick/.test(no('rooms')));
+  failCopy = 'survey';
+  ok('no backup, no wipe', /Survey spreadsheet couldn't be copied/.test(no(['students'])));
+  failCopy = '';
+  down.add('WORDLY');
+  ok('an app that doesn\'t answer stops it', /Wordly \(No answer\)/.test(no(['students'])));
+  down.clear();
+  const forget = apps.CHAPERONE.run('ORDERS').forget;
+  delete apps.CHAPERONE.run('ORDERS').forget;
+  ok('so does one that hasn\'t been published yet', /Chaperone \(Needs its new version deployed\)/.test(no(['rooms'])));
+  apps.CHAPERONE.run('ORDERS').forget = forget;
+  books.sorter.Boys[0][2] = 'Rm';
+  const same2 = JSON.stringify(books);
+  ok('and a column that was renamed', /Boys tab has no "Room Number" column/.test(s.ctx.wipe(['rooms'], 'WIPE').no) && JSON.stringify(books) === same2);
+  books.sorter.Boys[0][2] = 'Room #';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-');
+  s.trip.start = Number(today[1]) + '/' + Number(today[2]) + '/' + today[0];
+  ok('on the trip, nothing people are using can go', /day of the trip/.test(no(['logs'])) && /day of the trip/.test(no(['scores', 'students'])) && !s.ctx.checkWipe(['scores']).no);
+  s.trip.start = '6/7/2027';
+  s.mem.set('wiping', '1');
+  ok('nor two at once', /still running/.test(no(['rooms'])));
+  s.mem.delete('wiping');
+  s.user = 'someone@example.org';
+  ok('and nobody else can', ['checkWipe', 'wipe', 'forgetAgain', 'setTripSetting'].every(function (f) { try { s.ctx[f](['scores'], 'WIPE'); return false; } catch (e) { return /only for its owner/.test(e.message); } }));
+  s.user = 'owner@example.org';
+
+  // Rooms, then answers
+  chap(); student1();
+  let r = s.ctx.wipe(['rooms'], 'WIPE');
+  const girl = books.sorter.Girls[1];
+  ok('rooms: the room, bus and chaperone go, and nothing else', !r.no && !r.failed.length && !r.missed.length && girl.slice(1, 4).join('') === '' && girl[0] === 'Ana Example' && girl[6] === 'Peanuts' && girl[15] === key(1) && books.portal.Chaperones[1].join() === ['Pat Example', 'pat@example.org', 'Nurse', '', key(8)].join() && run in books.sorter, [r, girl]);
+  ok('a formula stays', girl[4] === '=ROOMY()');
+  ok('phones see it right away', student1().data.student.room === '' || !/G1/.test(JSON.stringify(student1())), student1());
+  r = s.ctx.wipe(['answers'], 'WIPE');
+  const row = books.survey['Student Data'][1];
+  ok('answers: gone from the Survey and the Sorter, and the student can start again', !r.no && row[5] === '' && row[6] === '' && row[14] === '' && row[3] === key(1) && row[4] === true && row[15] === 'Yes' && girl[6] === '' && girl[8] === '' && girl[14] === '' && girl[15] === key(1) && girl[16] === 'mine', [r, row, girl]);
+  ok('the allergies are gone from the chaperone app, and from its backup', !/Peanuts/.test(JSON.stringify(chap())) && !/Peanuts/.test(JSON.stringify(apps.CHAPERONE.props)) && !/Peanuts/.test(JSON.stringify(Array.from(apps.CHAPERONE.mem.values()))));
+
+  // Everything
+  apps.STUDENT.props.LINKS_SENT = 'abc';
+  chap(); student1(); wordly();
+  if (await card.locator('button', { hasText: 'Cancel' }).count()) await press('Cancel');
+  await p.check('#wipe-all');
+  await press('Review');
+  await says(/Type WIPE/);
+  await p.fill('#wipe-word', 'WIPE');
+  await press('Save backups');
+  ok('everything goes', await says(/Error log and activity/) && await says(/Erased/) && !/didn't/.test(await card.innerText()), await card.innerText());
+  const left = JSON.stringify([books.sorter, books.survey, books.student, books.Trivia.Scores, books.Artsy, books.Artifact, books.Wordly, books.Trail]);
+  ok('no student is left in any of them', !/Example|example\.org|(\d)\1{31}/.test(left) && !(run in books.sorter), left);
+  ok('the headers, titles to earn, notes, itinerary, medications and chaperones stay', books.sorter.Girls[0].join() === heads.join() && books.student['Master Titles'].length === 3 && books.sorter['My notes'][1][0] === 'please' && books.portal.Itinerary[1][2] === 'Bus' && books.portal.Medications[1][0] === 'Ana Example' && books.portal.Chaperones[1][4] === key(8));
+  // Pieces that nothing points to any more are left out. The cache drops them within 6 hours.
+  ok('the apps kept no copy of the students', Object.keys(apps).every(function (a) { const all = JSON.stringify([apps[a].props, Array.from(apps[a].mem.entries()).filter(function (e) { return !/^(h_|hms_saved_title|lv_|scores_)/.test(e[0]); })]); return !/Ana Example|ana@example/.test(all) && !('LINKS_SENT' in apps[a].props); }), Object.keys(apps).map(function (a) { return [a, Object.keys(apps[a].props).filter(function (k) { return /Ana Example|ana@example/.test(apps[a].props[k]); }), Array.from(apps[a].mem.keys()).filter(function (k) { return /Ana Example|ana@example/.test(apps[a].mem.get(k)); })]; }));
+  ok('an old link gets nothing', !/Ana Example/.test(JSON.stringify(student1())) && !wordly().ok, student1());
+  const erases = JSON.parse(apps.CHAPERONE.post(JSON.stringify({ cred: { k: key(8) }, req: { checkData: true } }))).code;
+  ok('chaperones\' phones aren\'t told to erase themselves', erases !== 'AUTH', erases);
+  const logged = JSON.stringify(tabs['Button Log']);
+  ok('the button log says what was wiped, and where the backups are', /Erased: Game scores/.test(logged) && /COPY/.test(logged) && !/(\d)\1{31}/.test(logged) && tabs.Problems[1].every(function (x) { return x === ''; }));
+  ok('nothing runs off the side', await p.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }));
+
+  // A new list works like the first one did
+  books.sorter.Girls[1] = student('Fay Example', 5);
+  Object.keys(apps).forEach(function (a) { apps[a].mem.clear(); });
+  const fay = JSON.parse(apps.STUDENT.post(JSON.stringify({ cred: { k: key(5) }, fn: 'load' })));
+  ok('and a new student list works', fay.ok && fay.data.student.name === 'Fay Example' && chap().ok, fay);
+  const parts = await p.evaluate(function () { return PARTS.map(function (x) { return [x.id, x.name, (x.includes || []).join()]; }).sort().join('|'); });
+  ok('the page and the script list the same parts', parts === s.run('WIPE_PARTS').map(function (x) { return [x.id, x.name, (x.includes || []).join()]; }).sort().join('|'), parts);
+  await p.close();
+}
+
 /** The trip settings card. */
 async function settings(browser) {
   const s = makeServer({});
+  const row = function (n) { return roster.Settings.find(function (r) { return r[0] === n; }); };
+  const roster = { Settings: [['Setting', 'Value', 'What it does'], ['Demo day', 'Monday', ''], ['Trip start date', '6/7/2027', ''], ['Trip on', 'Yes', '']].concat(s.run('TRIP_SETTINGS').filter(function (r) { return !['start', 'on', 'demoDay'].includes(r.key); }).map(function (r) { return [r.row, r.key === 'days' ? 4 : '', '']; })) };
+  s.addBook(s.rosterId, roster);
   const p = await open(browser, s);
-  const card = p.locator('h2', { hasText: 'Trip settings' }).locator('+ .card');
-  ok('the card says the settings look right', /The settings look right/.test(await card.innerText()), await card.innerText());
+  const until = function (re) { return p.waitForFunction(function (src) { return new RegExp(src).test(document.body.innerText); }, re.source, { timeout: 5000 }).then(function () { return true; }, function () { return false; }); };
+  await p.click('#tab-tools');
+  const card = p.locator('#trip-settings + .card');
+  ok('it shows Trip on and the demo day', /Trip on: Yes/.test(await card.innerText()) && await p.inputValue('#demo-day') === 'Monday');
   if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/settings.png' });
-  Object.assign(s.trip, { start: '6/8/2027', on: 'maybe' });
+  await p.click('#trip-on');
+  ok('the switch changes only that cell of the Settings tab', await until(/Trip on: No/) && row('Trip on')[1] === 'No' && row('Demo day')[1] === 'Monday' && row('Trip start date')[1] === '6/7/2027', roster.Settings);
+  await p.waitForFunction(function () { return !document.getElementById('demo-day').disabled; });
+  await p.selectOption('#demo-day', 'Wednesday');
+  ok('the menu changes the demo day', await until(/act as if it's Wednesday/) && row('Demo day')[1] === 'Wednesday');
+  await p.waitForFunction(function () { return !document.getElementById('demo-day').disabled; });
+  await p.selectOption('#demo-day', '');
+  ok('and None clears it', await until(/go by the real day/) && row('Demo day')[1] === '');
+  ok('the apps read what the dashboard wrote', JSON.stringify(s.run('tripSettings_(0)')) === JSON.stringify({ start: '2027-06-07', days: 4, on: false, demoDay: '' }), s.run('tripSettings_(0)'));
+  ok('nothing else can be written', [['start', '6/8/2027'], ['on', 'Yes'], ['demoDay', 'Friday'], ['demoDay', 'monday'], ['demoDay', '=1']].every(function (a) { try { s.ctx.setTripSetting(a[0], a[1]); return false; } catch (e) { return true; } }));
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-');
+  row('Trip start date')[1] = Number(today[1]) + '/' + Number(today[2]) + '/' + today[0];
+  row('Demo day')[1] = 'Tuesday';
+  await p.click('#tab-today');
+  await p.click('#refresh');
+  ok('on the trip, it says so if either one is wrong', await until(/Demo day is still Tuesday/) && await until(/Trip on is off/));
+  await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  await p.locator('button', { hasText: 'Open trip settings' }).first().click();
+  ok('and takes you there', await p.locator('#trip-on').count() === 1);
+  s.addBook(s.rosterId, { Settings: s.run('TRIP_SETTINGS').map(function (r) { return [r.row, s.trip[r.key] || '']; }) });
+  s.addBook(s.rosterId, { Settings: s.run('TRIP_SETTINGS').map(function (r) { return [r.row, { start: '6/8/2027', on: 'maybe' }[r.key] || '']; }) });
   await p.locator('#refresh').click();
   await p.waitForFunction(function () { return /isn't a Monday/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
   ok('it says what\'s wrong', /isn't a Monday/.test(await card.innerText()) && /"Trip on" can't be used/.test(await card.innerText()), await card.innerText());
@@ -250,7 +462,14 @@ async function settings(browser) {
   const text = await p.locator('main').innerText();
   ok('counts who is ready, from the roster', /3 of 6/.test(text), text.slice(0, 300));
   ok('someone off the roster is left out', !/Gone Example/.test(text));
-  ok('chaperones not yet active come first', /1 of 2 active today\s+Sam Example\s+Not yet today/.test(text), text);
+  const chaps = p.locator('details', { hasText: 'See each chaperone' });
+  ok('the chaperone list starts folded up, under how many are active', /Chaperones active today\s+1 of 2/.test(text) && !/Sam Example/.test(text), text);
+  ok('things that need attention come first', text.indexOf('Needs attention') < text.indexOf('Ready for today'));
+  await chaps.locator('summary').click();
+  await p.click('#refresh');
+  await p.waitForFunction(function () { return document.getElementById('refresh').textContent === 'Refresh'; });
+  ok('and stays open through a refresh', await chaps.evaluate(function (d) { return d.open; }));
+  ok('chaperones not yet active come first', /^See each chaperone\s+Sam Example\s+Not yet today/.test(await chaps.innerText()), await chaps.innerText());
   ok('the same problem is one card, added together', (text.match(/Wordly: Save a score/g) || []).length === 1 && /3 people, 5 times/.test(text), text);
   ok('text from the sheet is never code', /Sheet <b>is<\/b> busy/.test(text));
   ok('fixed and old problems are gone', !/Already handled|Long ago/.test(text));
@@ -262,10 +481,13 @@ async function settings(browser) {
   ok('nothing runs off the side', await p.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/dashboard.png', fullPage: true });
 
+  await p.click('#tab-tools');
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/tools.png', fullPage: true });
   await p.fill('#search', 'ana');
   ok('finds a person', /Ana Example[\s\S]*older version of the app/.test(await p.locator('main').innerText()));
 
   tabs.Problems.push([new Date(now + 60000), 'Wordly', 'App error', 'Save a score', 'Sheet <b>is</b> busy', 1, 1, 'Eli Example', '', '', '']);
+  await p.click('#tab-today');
   await p.locator('.card', { hasText: 'Wordly: Save a score' }).locator('button').click();
   await p.waitForFunction(function () { return !/Wordly: Save a score\s+Sheet/.test(document.body.innerText); });
   ok('Mark fixed marks both rows, but not one that came later', tabs.Problems[1][10] && tabs.Problems[2][10] && !tabs.Problems[3][10] && !tabs.Problems[6][10], tabs.Problems);
@@ -282,6 +504,7 @@ async function settings(browser) {
 
   await buttons(browser);
   await settings(browser);
+  await wiping(browser);
 
   await browser.close();
   console.log(bad ? bad + ' FAILED' : 'All passed');

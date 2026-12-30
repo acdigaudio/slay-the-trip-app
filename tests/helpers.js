@@ -20,34 +20,38 @@ function makeServer(app, tabs, props, others) {
       const g = function () { return tabs[name]; };
       const s = {
         getName: function () { return name; },
-        getLastRow: function () { return g().length; },
+        getLastRow: function () { let n = g().length; while (n && g()[n - 1].every(function (x) { return x === '' || x === undefined || x === null; })) n--; return n; }, // like Google, only rows with something in them count
         getMaxRows: function () { return 1000; },
         getMaxColumns: function () { return 40; },
-        getLastColumn: function () { return g().length ? g()[0].length : 0; },
+        getLastColumn: function () { return g().reduce(function (most, r) { return Math.max(most, r.length); }, 0); },
         setFrozenRows: function () {},
         setColumnWidth: function () { return s; },
-        appendRow: function (r) { g().push(r); },
+        appendRow: function (r) { g().splice(s.getLastRow(), 0, r); },
         getRange: function (r, c, h, w) {
           const get = function () { return g().slice(r - 1, r - 1 + h).map(function (x) { return x.slice(c - 1, c - 1 + w); }); };
           const range = {
             getValues: get,
             getValue: function () { return g()[r - 1][c - 1]; },
             setValue: function (v) { g()[r - 1][c - 1] = v; },
+            clearContent: function () { get().forEach(function (row, i) { row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = ''; }); }); return range; },
             getFormula: function () { return ''; },
+            getFormulas: function () { return get().map(function (x) { return x.map(function (v) { return /^=/.test(v) ? v : ''; }); }); }, // here, a formula is text that starts with =
             getDisplayValues: function () { return get().map(function (x) { return x.map(String); }); },
             setValues: function (v) { v.forEach(function (row, i) { g()[r - 1 + i] = g()[r - 1 + i] || []; row.forEach(function (x, j) { g()[r - 1 + i][c - 1 + j] = x; }); }); return range; },
             setFontWeight: function () { return range; }
           };
           return range;
         },
-        getDataRange: function () { return s.getRange(1, 1, g().length, s.getLastColumn()); }
+        getDataRange: function () { return s.getRange(1, 1, Math.max(s.getLastRow(), 1), s.getLastColumn()); }
       };
       return s;
     };
     return {
       getSpreadsheetTimeZone: function () { return 'America/New_York'; },
       getSheetByName: function (n) { return tabs[n] ? sheetOf(n) : null; },
-      insertSheet: function (n) { tabs[n] = []; return sheetOf(n); }
+      insertSheet: function (n) { tabs[n] = []; return sheetOf(n); },
+      getSheets: function () { return Object.keys(tabs).map(sheetOf); },
+      deleteSheet: function (sheet) { delete tabs[sheet.getName()]; }
     };
   };
   const book = bookOf(tabs);
