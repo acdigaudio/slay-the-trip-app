@@ -97,10 +97,8 @@
                     </div>
                 </div>
 
-                <div id="ticker-widget" class="hidden mb-4 bg-slate-900 text-slate-200 rounded-3xl shadow-lg overflow-hidden relative min-h-[4.5rem] border border-slate-700 flex items-center">
-                    <div id="ticker-content" class="absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 text-[15px] sm:text-base font-medium text-center leading-snug">
-                        <span class="material-symbols-outlined text-slate-400 animate-spin text-2xl">refresh</span>
-                    </div>
+                <div id="ticker-widget" class="hidden mb-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-3xl shadow-sm border border-blue-100 p-4 h-[140px] overflow-hidden flex items-center justify-center">
+                    <div id="ticker-content" class="w-full h-full flex items-center justify-center transition duration-500"></div>
                 </div>
 
                 <p id="offline-note" class="text-center text-xs font-medium text-slate-400"></p>
@@ -134,18 +132,18 @@
         </main>
 
         <nav class="fixed bottom-0 w-full max-w-md bg-white/90 backdrop-blur-md border-t border-slate-200/60 z-50 pb-safe shadow-[0_-8px_20px_-5px_rgba(0,0,0,0.05)]" style="left: 0; right: 0; margin: 0 auto;">
-            <div class="grid grid-cols-3 items-center px-2 pt-3 pb-2">
+            <div class="grid grid-cols-3 items-center px-2 pt-2 pb-2">
                 <button data-do="switchTab" data-arg="itinerary" class="flex flex-col items-center gap-1 group transition-all" id="nav-itinerary">
-                    <span class="nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300">map</span>
-                    <span class="nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Itinerary</span>
+                    <span class="nav-icon material-symbols-outlined text-[32px] text-slate-400 transition-colors duration-300">map</span>
+                    <span class="nav-text text-[12px] leading-[13px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Itinerary</span>
                 </button>
                 <button data-do="switchTab" data-arg="home" class="flex flex-col items-center gap-1 group transition-all" id="nav-home">
-                    <img src="logo.svg" alt="" class="nav-icon w-[26px] h-[26px] transition-all duration-300">
-                    <span class="nav-text text-[10px] font-bold text-indigo-600 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Home</span>
+                    <img src="logo.svg" alt="" class="nav-icon w-8 h-8 transition-all duration-300">
+                    <span class="nav-text text-[12px] leading-[13px] font-bold text-indigo-600 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Home</span>
                 </button>
                 <button data-do="switchTab" data-arg="games" class="flex flex-col items-center gap-1 group transition-all" id="nav-games">
-                    <span class="nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300">sports_esports</span>
-                    <span class="nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Games</span>
+                    <span class="nav-icon material-symbols-outlined text-[32px] text-slate-400 transition-colors duration-300">sports_esports</span>
+                    <span class="nav-text text-[12px] leading-[13px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-wide whitespace-nowrap">Games</span>
                 </button>
             </div>
         </nav>
