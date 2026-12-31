@@ -319,11 +319,12 @@
         
         ['home', 'itinerary', 'games'].forEach(t => {
             const el = document.getElementById('nav-' + t);
-            if(el) {
-               // Home's icon is the logo, a picture, so it goes gray instead of changing color.
-               el.querySelector('.nav-icon').className = t === 'home' ? 'nav-icon w-[26px] h-[26px] grayscale opacity-50 transition-all duration-300' : 'nav-icon material-symbols-outlined text-[26px] text-slate-400 transition-colors duration-300';
-               el.querySelector('.nav-text').className = 'nav-text text-[10px] font-bold text-slate-400 transition-colors duration-300 uppercase tracking-widest';
-            }
+            if (!el) return;
+            const icon = el.querySelector('.nav-icon'), label = el.querySelector('.nav-text');
+            [icon, label].forEach(e => e.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500', 'animate-bounce-short'));
+            // Home's icon is the logo, a picture, so it goes gray instead of changing color.
+            icon.classList.add(...(t === 'home' ? ['grayscale', 'opacity-50'] : ['text-slate-400']));
+            label.classList.add('text-slate-400');
         });
 
         const activeNav = document.getElementById('nav-' + tabId);
@@ -384,7 +385,8 @@ function loadWeather() {
 function tickerWeather() {
     const w = weather;
     if (!w || Date.now() - w.at > 3 * 3600000) return ''; // old weather is worse than none
-    return `<span class="inline-flex items-center flex-wrap justify-center gap-1.5"><span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.dcCode)}</span> <span class="text-sky-100">DC:</span> <strong class="text-white">${w.dc}°F</strong> <span class="mx-1.5 text-slate-600">|</span> <span class="material-symbols-outlined text-[22px] text-sky-400">${getWeatherIcon(w.hanCode)}</span> <span class="text-sky-100">Hanover:</span> <strong class="text-white">${w.hanover}°F</strong></span>`;
+    const city = (name, temp, code) => `<div class="flex flex-col items-center flex-1"><span class="material-symbols-outlined text-[40px] mb-1 text-sky-500">${getWeatherIcon(code)}</span><span class="text-4xl font-extrabold text-slate-800 leading-none">${temp}°</span><span class="text-[11px] font-bold text-slate-500 uppercase mt-2 tracking-wider">${name}</span></div>`;
+    return `<div class="w-full h-full flex justify-around items-center px-2">${city('Washington DC', w.dc, w.dcCode)}<div class="w-px h-16 bg-blue-200"></div>${city('Hanover', w.hanover, w.hanCode)}</div>`;
 }
 
 const TRIP_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'];
@@ -466,36 +468,23 @@ function eventLook(name) {
     return { icon: 'schedule', colorKey: 'emerald' };
 }
 
-// One message as HTML.
+// One message as HTML. It looks like the chaperone app's ticker.
 function tickerSlide(m) {
     if (m.kind === 'weather') return tickerWeather();
-    const icon = (name, color) => `<span class="material-symbols-outlined text-[22px] ${color}">${name}</span>`;
-
-    if (m.kind === 'plan') {
-        const look = eventLook(m.item);
-        const color = { orange: 'text-orange-400', indigo: 'text-indigo-400', blue: 'text-blue-400', purple: 'text-purple-400', emerald: 'text-emerald-400' }[look.colorKey];
-        const [label, labelColor] = { now: ['Now:', 'text-red-400 animate-pulse'], next: ['Up Next:', 'text-amber-400'], later: ['Later:', 'text-slate-400'] }[m.state];
-        return `<span class="inline-flex items-center flex-wrap justify-center gap-1.5 cursor-pointer hover:opacity-80 transition" data-do="navigateToItineraryEvent" data-arg="${TRIP_DAYS[m.day]}" data-arg2="${encodeURIComponent(m.item).replace(/'/g, '%27')}">${icon(look.icon, color)} <span class="${labelColor} font-bold">${label}</span> <strong class="text-white">${escapeHTML((m.time ? m.time + ' - ' : '') + m.item)}</strong></span>`;
-    }
-
-    // A small heading with something under it
-    const card = (name, color, labelColor, label, body) => `<div class="flex flex-col items-center justify-center gap-1"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] ${color}">${name}</span> <span class="${labelColor} font-bold uppercase tracking-wider text-[11px]">${escapeHTML(label)}</span></div><div class="flex flex-wrap items-center justify-center gap-y-1">${body}</div></div>`;
-
-    if (m.kind === 'players' || m.kind === 'buses') {
-        const [name, color, labelColor] = {
-            Artsy: ['palette', 'text-indigo-400', 'text-indigo-100'],
-            Artifact: ['travel_explore', 'text-emerald-400', 'text-emerald-100'],
-            Trivia: ['quiz', 'text-rose-400', 'text-rose-100']
-        }[m.game] || ['match_word', 'text-amber-400', 'text-amber-100'];
-        const rows = m.places.map((p, i) => `<span class="whitespace-nowrap"><span class="${['text-amber-400', 'text-slate-300', 'text-orange-400'][i]} font-black text-[11px]">${['1st', '2nd', '3rd'][i]}</span> <strong class="text-white">${escapeHTML(p.name)}</strong>${p.score ? ` <span class="${color} font-extrabold">${p.score}</span>` : ''}</span>`);
-        return card(m.kind === 'buses' ? 'directions_bus' : name, color, labelColor, m.label + (m.note ? ' ' + m.note : ''), rows.join('<span class="mx-1.5 text-slate-600">|</span>'));
-    }
-    if (m.label) {
-        const [name, color, labelColor] = { fact: ['lightbulb', 'text-amber-400', 'text-amber-100'], recap: ['map', 'text-emerald-400', 'text-emerald-100'], tomorrow: ['schedule', 'text-sky-400', 'text-sky-100'] }[m.kind];
-        return card(name, color, labelColor, m.label, `<span class="text-white">${escapeHTML(m.text)}</span>`);
-    }
-    const [name, color] = { hello: ['wb_sunny', 'text-amber-400'], night: ['bedtime', 'text-indigo-400'], countdown: ['luggage', 'text-sky-400'], tip: ['info', 'text-sky-400'], quiet: ['account_balance', 'text-slate-400'] }[m.kind];
-    return `<div class="flex items-center justify-center gap-3">${icon(name, color)}<span class="text-white">${escapeHTML(m.text)}</span></div>`;
+    const plan = m.kind === 'plan';
+    const [icon, color, heading] = {
+        plan: plan && [eventLook(m.item).icon, 'text-amber-500', { now: 'Now', next: 'Up next', later: 'Later' }[m.state]],
+        fact: ['lightbulb', 'text-indigo-500', m.label], recap: ['map', 'text-emerald-600', m.label], tomorrow: ['schedule', 'text-sky-600', m.label],
+        players: [{ Artsy: 'palette', Artifact: 'travel_explore', Trivia: 'quiz' }[m.game] || 'match_word', 'text-blue-600', m.label], buses: ['directions_bus', 'text-blue-600', m.label],
+        hello: ['wb_sunny', 'text-amber-500'], night: ['bedtime', 'text-indigo-500'], countdown: ['luggage', 'text-sky-600'], tip: ['info', 'text-blue-500'], quiet: ['account_balance', 'text-slate-400']
+    }[m.kind];
+    const words = plan ? (m.time ? m.time + ' · ' : '') + m.item : m.text;
+    const body = m.places
+        ? m.places.map((p, i) => `<p class="text-slate-800 font-bold leading-snug truncate">${i + 1}. ${escapeHTML(p.name)}${p.score ? ` <span class="text-blue-600">${escapeHTML(p.score)}</span>` : ''}</p>`).join('')
+        : `<p class="text-slate-800 font-bold ${words.length > 85 ? 'text-base' : 'text-lg'} leading-snug">${escapeHTML(words)}</p>`;
+    // Tapping what's now or next opens it on the itinerary
+    const tap = plan ? ` data-do="navigateToItineraryEvent" data-arg="${TRIP_DAYS[m.day]}" data-arg2="${encodeURIComponent(m.item).replace(/'/g, '%27')}"` : '';
+    return `<div class="w-full px-1 text-center${plan ? ' cursor-pointer' : ''}"${tap}><p class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-1"><span class="material-symbols-outlined ${heading ? 'text-[16px]' : 'text-[26px]'} ${color}">${icon}</span> ${escapeHTML((heading || '') + (m.note ? ' ' + m.note : ''))}</p>${body}</div>`;
 }
 
     function startTickerLoop() {
@@ -513,13 +502,9 @@ function tickerSlide(m) {
                 if (!tickerItems.length) { document.getElementById('ticker-widget').classList.add('hidden'); return; }
                 content.innerHTML = tickerItems[idx++];
                 
-                const words = content.innerText.trim();
-                const size = words.length > 90 ? 'text-[12px] sm:text-[13px]' : words.length > 60 ? 'text-[13px] sm:text-[14px]' : 'text-[15px] sm:text-base';
-                content.className = "absolute w-full h-full flex items-center justify-center px-4 py-2 transition-all duration-500 " + size + " font-medium text-center leading-snug";
-
                 content.style.opacity = 1; content.style.transform = "translateY(0)";
-                tickerTimer = setTimeout(renderSlide, TripTicker.readingTime(words));
-            }, 400); 
+                tickerTimer = setTimeout(renderSlide, TripTicker.readingTime(content.textContent));
+            }, 500); // as long as the fade, so the old message is gone
         };
         renderSlide(); 
     }

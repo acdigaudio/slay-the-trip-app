@@ -298,11 +298,14 @@ function makeServer(props) {
   p = await c.newPage();
   await p.clock.install({ time: new Date('2030-06-03T08:30:00') });
   await p.goto(home + '?k=' + ONE);
+  await p.evaluate(function () { window.animated = new Set(); document.getElementById('ticker-content').addEventListener('transitionrun', function (e) { if (e.target === this) window.animated.add(e.propertyName); }); });
   const seen = [];
   for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); seen.push(await text(p, '#ticker-content')); }
-  ok('the ticker follows the clock and the itinerary', /Good morning/.test(seen.join()) && /Up Next: *9:00 AM - Zoo & Garden/.test(seen.join().replace(/\s+/g, ' ')) && !/Other bus/.test(seen.join()), seen);
+  ok('the ticker follows the clock and the itinerary', /Good morning/.test(seen.join()) && /Up Next *9:00 AM · Zoo & Garden/i.test(seen.join().replace(/\s+/g, ' ')) && !/Other bus/.test(seen.join()), seen);
   await p.clock.setSystemTime(new Date('2030-06-03T16:30:00'));
   for (let i = 0; i < 20; i++) { await p.clock.runFor(4000); seen.push(await text(p, '#ticker-content')); }
+  const animated = await p.evaluate(function () { return Array.from(window.animated); });
+  ok('messages fade in at their final size', animated.includes('opacity') && !animated.includes('font-size'), animated);
   ok('scores show in the afternoon, with names as text', /DC TRIVIA LEADERS[^]*Test <b>Two<\/b>/i.test(seen.join()), seen);
   await p.close();
 
@@ -314,7 +317,7 @@ function makeServer(props) {
   await p.goto(home + '?k=' + ONE);
   const real = [];
   for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); real.push(await text(p, '#ticker-content')); }
-  ok('on the trip, the phone goes by the real day even so', /Up Next: *9:00 AM - Zoo & Garden/.test(real.join().replace(/\s+/g, ' ')) && await p.evaluate(function () { return getTripDay() === 'Monday' && dayOfTrip() === 0; }), real);
+  ok('on the trip, the phone goes by the real day even so', /Up Next *9:00 AM · Zoo & Garden/i.test(real.join().replace(/\s+/g, ' ')) && await p.evaluate(function () { return getTripDay() === 'Monday' && dayOfTrip() === 0; }), real);
   await p.clock.setSystemTime(new Date('2030-06-01T08:30:00'));
   ok('and before it, by the demo day', await p.evaluate(function () { return getTripDay() === 'Wednesday' && dayOfTrip() === 2; }));
   await p.close();
@@ -326,19 +329,19 @@ function makeServer(props) {
   const morning = async function () { const q = await c.newPage(); await q.clock.install({ time: new Date('2030-06-03T08:30:00') }); await q.goto(home + '?k=' + ONE); await q.waitForTimeout(500); return q; };
   p = await morning();
   let said = await ticks(p);
-  ok('no weather, no trouble', /Good morning/.test(said) && !/DC:/.test(said), said);
+  ok('no weather, no trouble', /Good morning/.test(said) && !/WASHINGTON DC/i.test(said), said);
   await p.close();
   c.weather = { temperature: 71.6, weathercode: 0 };
   p = await morning();
   said = await ticks(p);
-  ok('the ticker shows the weather', /DC: 72°F \| \S+ Hanover: 72°F/.test(said), said);
+  ok('the ticker shows the weather', /72° WASHINGTON DC \S+ 72° HANOVER/i.test(said), said);
   await p.close();
   await c.signal(false);
   p = await morning();
-  ok('and keeps it with no signal', /DC: 72°F/.test(await ticks(p)));
+  ok('and keeps it with no signal', /72° WASHINGTON DC/i.test(await ticks(p)));
   await p.clock.setSystemTime(new Date('2030-06-03T13:00:00'));
   await ticks(p);
-  ok('until it\'s old', !/DC:/.test(await ticks(p)));
+  ok('until it\'s old', !/WASHINGTON DC/i.test(await ticks(p)));
   await p.close();
   await c.signal(true);
   c.weather = null;
