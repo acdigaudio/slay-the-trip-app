@@ -709,7 +709,8 @@
       b.className = 'nav-btn relative w-full h-full flex flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors ' + (v === S.view ? NAV_ON[v] : 'text-slate-400');
     });
     const on = S.view === 'home';
-    document.querySelector('.nav-home').className = 'nav-home absolute -top-5 w-16 h-16 border-[6px] border-white rounded-full flex items-center justify-center shadow-md text-2xl transition-colors ' + (on ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400');
+    document.querySelector('.nav-home').className = 'nav-home absolute -top-5 w-16 h-16 border-[6px] border-white rounded-full flex items-center justify-center shadow-md bg-white';
+    document.querySelector('.nav-home img').className = 'w-full h-full rounded-full transition-all ' + (on ? '' : 'grayscale opacity-50');
     document.querySelector('.nav-home-label').className = 'nav-home-label text-[11px] font-extrabold leading-none ' + (on ? 'text-blue-700' : 'text-slate-400');
   }
   function setSeg(selector, attr, value) {

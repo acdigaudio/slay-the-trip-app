@@ -62,7 +62,7 @@ function makeServer(props) {
   ok('icons and logo are there with no signal', await p.evaluate(async function () {
     await document.fonts.ready;
     const icon = document.querySelector('#nav-games .nav-icon').getBoundingClientRect();
-    return document.fonts.check('24px "Material Symbols Outlined"') && icon.width < 40 && document.querySelector('header img').naturalWidth > 0;
+    return document.fonts.check('24px "Material Symbols Outlined"') && icon.width < 40 && ['header img', '#nav-home img', '#about-modal img'].every(function (q) { return document.querySelector(q).naturalWidth > 0; });
   }));
   await p.click('header [data-do=openAbout]');
   await p.waitForTimeout(500);
