@@ -147,8 +147,8 @@ window.Games = (function () {
   }
 
   // ------------------------------------------------------------ closed outside the trip
-  // The games are open on the trip's dates, and on any day while Trip on is Yes on the Trip
-  // Roster's Settings tab, for trying them out. The apps say when that is, and the
+  // The games are open on the trip's dates, and on any day while Trip on is Yes on the
+  // dashboard, for trying them out. The apps say when that is, and the
   // phone remembers it, so a game also opens and closes on time with no signal.
   /** info: { dates: ['2027-06-07', ...], active: whether Trip on is Yes, demoDay: 'Monday' or '' } */
   async function setTrip(info) {

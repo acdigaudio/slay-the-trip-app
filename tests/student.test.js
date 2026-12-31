@@ -306,6 +306,20 @@ function makeServer(props) {
   ok('scores show in the afternoon, with names as text', /DC TRIVIA LEADERS[^]*Test <b>Two<\/b>/i.test(seen.join()), seen);
   await p.close();
 
+  // A demo day saved on the phone before the trip, with no signal since. The server's clock isn't on the trip, so it still sends it.
+  s.trip.demoDay = 'Wednesday'; s.fresh();
+  ok('before the trip, the server sends the demo day', s.call(ONE, 'load').data.student.settings.demoDay === 'Wednesday');
+  p = await c.newPage();
+  await p.clock.install({ time: new Date('2030-06-03T08:30:00') });
+  await p.goto(home + '?k=' + ONE);
+  const real = [];
+  for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); real.push(await text(p, '#ticker-content')); }
+  ok('on the trip, the phone goes by the real day even so', /Up Next: *9:00 AM - Zoo & Garden/.test(real.join().replace(/\s+/g, ' ')) && await p.evaluate(function () { return getTripDay() === 'Monday' && dayOfTrip() === 0; }), real);
+  await p.clock.setSystemTime(new Date('2030-06-01T08:30:00'));
+  ok('and before it, by the demo day', await p.evaluate(function () { return getTripDay() === 'Wednesday' && dayOfTrip() === 2; }));
+  await p.close();
+  s.trip.demoDay = ''; s.fresh();
+
   // ---- the weather comes straight to the phone
   ok('the server never fetches the weather', !('weather' in s.call(ONE, 'load').data.ticker));
   const ticks = async function (p) { const all = []; for (let i = 0; i < 12; i++) { await p.clock.runFor(4000); all.push(await text(p, '#ticker-content')); } return all.join().replace(/\s+/g, ' '); };

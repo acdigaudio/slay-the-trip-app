@@ -21,7 +21,7 @@ const CHAPS = [['Name', 'Phone', 'Email', 'Role', 'Bus', 'Bus Override', 'Key'],
 const forget = function (s) { Object.keys(s.props).forEach(function (k) { if (/^BACKUP_/.test(k)) delete s.props[k]; }); };
 
 function start(app, tabs, others) {
-  const s = helpers.makeServer(app, tabs, { APP_URL: 'https://app.test/student/', STUDENT_SHEET_ID: 'PORTAL' }, others);
+  const s = helpers.makeServer(app, tabs, { APP_URL: 'https://app.test/student/' }, others);
   s.sorter = { Girls: copy(GIRLS), Boys: copy(BOYS) };
   s.portal = { Chaperones: copy(CHAPS) };
   s.addBook(s.run('PEOPLE_SHEETS.sorter'), s.sorter);
@@ -90,7 +90,8 @@ ok('People.js is the same in every app', files.every(function (f) { return f ===
 {
   const tabs = { Chaperones: copy(CHAPS), Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #']],
     Medications: [['Student Name', 'Medication', 'Dose', 'Time'], ['Ben Example', 'Testamine', '5 mg', 'PRN']], Config: [['Setting', 'Value']] };
-  const s = start('Chaperone', tabs, { PORTAL: { Log_Titles: [['When', 'Name', 'Adj', 'Root'], ['', 'Ana Example', 'Brave', 'Owl']] } });
+  const s = start('Chaperone', tabs, {});
+  s.addBook(s.run('PEOPLE_SHEETS.student'), { Log_Titles: [['When', 'Name', 'Adj', 'Root'], ['', 'Ana Example', 'Brave', 'Owl']] });
   const build = function () { s.noted.length = 0; s.mem.clear(); s.newRun(); try { return s.ctx.buildBundle_(); } catch (e) { return String(e.message); } };
   let b = build();
   const kids = function () { return b.bundle.students; };

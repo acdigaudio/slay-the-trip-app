@@ -30,7 +30,8 @@ function makeServer() {
     Itinerary: [['Date', 'Time', 'Item', 'Notes', 'Address', 'Bus #'], ['6/1/2027', '9:00 AM', 'Zoo', '', '', 'All']],
     Config: [['Setting', 'Value']]
   };
-  const s = helpers.makeServer('Chaperone', tabs, {}, { STUDENTPORTAL: {} });
+  const s = helpers.makeServer('Chaperone', tabs, {});
+  s.studentApp = s.run('PEOPLE_SHEETS.student');
   Object.assign(s.trip, { start: '6/1/2027', on: 'Yes', demoDay: 'monday', Trivia: 'https://script.google.com/macros/s/GAME/exec' });
   // More players than the app's own list has. people.test.js checks how they're read.
   s.ctx.readPlayers_ = function () { return [['Test <b>One</b>', 'one@example.org', '1'], ['Test Two', 'two@example.org', '2'], ['Test Three', 'three@example.org', '2']].map(function (p) { return { name: p[0], email: p[1], bus: p[2] }; }); };
@@ -115,7 +116,7 @@ function makeServer() {
   ok('the bottom menu and the top bar stay on the Games screen', await p.locator('[data-act=nav][data-view=meds]').isVisible() && await p.locator('#btn-refresh').isVisible() && await p.evaluate(function () { return document.querySelector('#btn-eco').getBoundingClientRect().left < 60 && document.querySelector('#btn-refresh').getBoundingClientRect().right > innerWidth - 60; }));
   await p.click('[data-act=game]');
   ok('games are closed before the trip', /first day of the trip, Tuesday, June 1/.test(await text(p, '#game-loading')));
-  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; // where the switch is
+  s.addBook(s.studentApp, {}); s.mem.delete('scores_busy'); // where the switch comes from
   await p.close();
   p = await c.open(home + '?k=' + PAT);
   await p.evaluate(function () { document.querySelector('[data-act=games-open]').click(); });
@@ -140,7 +141,7 @@ function makeServer() {
   const hosted = new URL(await p.evaluate(function () { return document.getElementById('game-frame').src; }));
   ok('once its script answers, the game opens, still with the play key', /\/games\/trivia\/$/.test(hosted.pathname) && hosted.searchParams.get('k') === gameKey && asked.length > 0 && asked.every(function (k) { return k === gameKey; }), hosted.href);
   await p.close();
-  delete s.props.STUDENT_SHEET_ID; s.mem.delete('scores'); s.mem.delete('scores_busy');
+  s.dropBook(s.studentApp); s.mem.delete('scores'); s.mem.delete('scores_busy');
 
   // ---- hotel wifi sign-in page, wrong links, removed people
   c.wait = 5000;
@@ -206,17 +207,14 @@ function makeServer() {
   s.tabs.Chaperones = good; s.expire();
 
   // ---- the ticker
-  ok('no scores until STUDENT_SHEET_ID is set', say(PAT).scores === null);
-  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL';
+  ok('a student portal that won\'t open only leaves the scores out', say(PAT).ok && say(PAT).scores === null);
+  s.addBook(s.studentApp, {}); s.mem.delete('scores_busy');
   const got = say(PAT).scores.games;
   ok('top players, chaperones included', got[0].game === 'Trivia' && got[0].players.join() === 'Test <b>One</b>,Pat Example,Test Two', got[0]);
   ok('the games\' switch comes along', JSON.stringify(say(PAT).scores.trip) === '{"active":true,"demoDay":"Monday"}');
   ok('bus totals, students only', JSON.stringify(got[0].buses) === '[{"bus":"2","score":50},{"bus":"1","score":40}]', got[0].buses);
   ok('Wordly: most days first, and the lowest average bus', got[3].players.join() === 'Test <b>One</b>,Test Two' && got[3].buses[0].bus === '1', got[3]);
   ok('scores never include emails', !/@/.test(JSON.stringify(got)));
-  s.props.STUDENT_SHEET_ID = 'WRONG'; s.mem.delete('scores');
-  ok('a wrong sheet ID only leaves the scores out', say(PAT).ok && say(PAT).scores === null);
-  s.props.STUDENT_SHEET_ID = 'STUDENTPORTAL'; s.mem.delete('scores_busy');
   // The app keeps the server's time, so the server moves to the trip as well.
   const setClock = function (iso) { s.run('var realNow = realNow || Date.now, shift = ' + (Date.parse(iso) - Date.now()) + '; Date.now = function () { return realNow() + shift; }'); };
   setClock('2027-06-01T08:30:00-04:00');

@@ -1,5 +1,5 @@
 /*
- * Checks Trip.js (the Settings tab of the Trip Roster) and the games' backup of the
+ * Checks Trip.js (the Settings tab of the Dashboard spreadsheet) and the games' backup of the
  * roster, with the real server code: when it's right, and when
  * it breaks. Run: node tests/trip.test.js
  */
@@ -36,6 +36,13 @@ function start(app, roster, tabs, props) {
 const read = function (app, file) { return fs.readFileSync(path.join(REPO, app, file), 'utf8'); };
 ok('Trip.js is the same in every app', GAMES.concat('Chaperone', 'Student').every(function (a) { return read(a, 'Trip.js') === read('Dashboard', 'Trip.js'); }));
 ok('Players.js is the same in every game', GAMES.every(function (a) { return read(a, 'Players.js') === read('Wordly', 'Players.js'); }));
+
+{
+  const run = function (app, js) { return helpers.makeServer(app, {}, {}, {}).run(js); };
+  const boards = run('Student', 'SCORE_SHEETS');
+  ok('the settings are in the dashboard\'s spreadsheet', run('Student', 'TRIP_SHEET_ID === HEALTH_SHEET_ID'));
+  ok('each game saves scores where the leaderboards look', [['DCTrivia', 'Trivia'], ['ArtifactInvestigator', 'Artifact'], ['HMS2DC', 'Trail']].every(function (g) { return run(g[0], 'GAME_SHEET_ID') === boards[g[1]]; }));
+}
 
 // ---- reading the settings
 const roster = {};
@@ -85,6 +92,12 @@ const props = { Artsy: url('OLDART'), Artifact: url('OLDARTIFACT'), SUPPORT_EMAI
 const student = function (r) { const x = start('Student', r, old, Object.assign({}, props)); return [x.run('getSystemSettings_(true)'), x.run('gameUrls_()')]; };
 let got = student({ Settings: full() });
 ok('the student app uses the trip\'s settings', got[0].tripStart === '2027-06-07' && got[0].tripActive === false && got[0].demoDay === 'Tuesday' && got[1].Artsy === url('ART'), got);
+{
+  const day = function (n) { return new Date(Date.now() + n * 864e5).toLocaleDateString('en-US', { timeZone: 'America/New_York' }); };
+  const on = function (start) { const r = { Settings: full() }; r.Settings[1][1] = start; return student(r)[0]; }; // Trip on is No and the demo day is Tuesday
+  ok('on the trip\'s days, titles unlock and the demo day is ignored, whatever the two switches say', [0, -1, -3].every(function (n) { const x = on(day(n)); return x.tripActive === true && x.demoDay === ''; }), [on(day(0)), on(day(-3))]);
+  ok('the day before and the day after, the switches count', [1, -4].every(function (n) { const x = on(day(n)); return x.tripActive === false && x.demoDay === 'Tuesday'; }), [on(day(1)), on(day(-4))]);
+}
 ok('a blank address is blank, whatever the script properties say', got[1].Artifact === '', got[1]);
 got = student({});
 ok('the student portal\'s old Settings tab isn\'t read', got[0].tripStart === '' && got[0].tripActive === true && got[0].demoDay === '' && got[1].Artsy === '', got);
