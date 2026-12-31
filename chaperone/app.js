@@ -14,7 +14,7 @@
   'use strict';
 
   // ------------------------------------------------------------ settings
-  const APP_VERSION = '5.0';
+  const APP_VERSION = '5.1';
   const SERVER = String(window.PORTAL_SERVER || '').trim();
   // Each game's address comes from the script property with the same name. No address, not listed.
   const GAMES = Portal.GAMES;
@@ -31,7 +31,7 @@
     batch: 25
   };
   const WEATHER = [
-    ['Wash, DC', 'https://api.open-meteo.com/v1/forecast?latitude=38.9072&longitude=-77.0369&current_weather=true&temperature_unit=fahrenheit'],
+    ['Wash, DC', 'https://api.open-meteo.com/v1/forecast?latitude=38.9072&longitude=-77.0369&current_weather=true&temperature_unit=fahrenheit' + TripTicker.SKY],
     ['Hanover, MA', 'https://api.open-meteo.com/v1/forecast?latitude=42.1157&longitude=-70.8401&current_weather=true&temperature_unit=fahrenheit']
   ];
 
@@ -54,7 +54,7 @@
     ix: null, fold: null, stopped: false,
     view: 'home', checksMode: 'headcount', roomFilter: '', roomPendingOnly: false, hcMissingOnly: false,
     medTab: 'due', medDate: '', medSlot: '', medPickAt: 0, itinDate: '', itinScope: 'mybus',
-    give: null, titleFor: null, weather: '', weatherTried: false
+    give: null, titleFor: null, weather: '', sky: null, weatherTried: false
   };
   const Sync = { timer: 0, soon: 0, busy: false, again: null, fails: 0, why: '', lastTry: 0, lastData: 0, hiddenAt: 0, medFull: false, inflight: dict() };
 
@@ -837,7 +837,7 @@
   }
 
   // ---- the ticker. What it says and when comes from shared/ticker.js.
-  const Rot = { i: 0, timer: 0, slides: [], turn: 0 };
+  const Rot = { i: 0, timer: 0, slides: [], turn: TripTicker.firstTurn(Date.now()) };
   function renderRotator() {
     fillRotator();
     if (Rot.i >= Rot.slides.length) Rot.i = 0;
@@ -857,6 +857,7 @@
       audience: 'chaperone', date: dayKey(ms), hour: minuteOfDay(ms) / 60,
       tripStart: start, days: dates.length, events: itinEvents(), bus: S.user && S.user.bus,
       scores: S.scores && S.scores.games, scoresNote: old ? 'as of ' + dayLabel(dayKey(S.scores.at)).slice(0, 3) + ' ' + clockText(S.scores.at) : '',
+      stats: S.scores && S.scores.stats, lines: S.scores && S.scores.lines, alerts: S.scores && S.scores.alerts, sky: S.sky,
       turn: Rot.turn
     }).map(tickerSlide).filter(Boolean);
     (S.bundle.msgs || []).forEach(function (m) {
@@ -875,6 +876,9 @@
       plan: ['clock', 'text-amber-500', { now: 'Now', next: 'Up next', later: 'Later' }[m.state]],
       fact: ['building-columns', 'text-indigo-500', m.label], recap: ['map-location-dot', 'text-emerald-600', m.label],
       tomorrow: ['calendar-days', 'text-sky-600', m.label], players: ['gamepad', 'text-blue-600', m.label], buses: ['bus', 'text-blue-600', m.label],
+      rival: ['bus', 'text-blue-600', m.label], champion: ['trophy', 'text-amber-500', m.label], fun: ['puzzle-piece', 'text-purple-600', m.label],
+      live: ['bullhorn', 'text-red-600', m.label], today: ['calendar-days', 'text-emerald-600', m.label], alert: ['triangle-exclamation', 'text-amber-500', m.label],
+      rain: ['cloud-rain', 'text-sky-600'], sunset: ['sun', 'text-orange-500'], moon: ['moon', 'text-indigo-500'],
       hello: ['sun', 'text-amber-500'], night: ['moon', 'text-indigo-500'], tip: ['circle-info', 'text-blue-500'],
       quiet: ['building-columns', 'text-slate-400'], countdown: ['calendar-days', 'text-sky-600']
     }[m.kind];
@@ -927,6 +931,7 @@
           '<span class="text-4xl font-extrabold text-slate-800 leading-none">' + Math.round(cw.temperature) + '°</span>' +
           '<span class="text-[11px] font-bold text-slate-500 uppercase mt-2 tracking-wider">' + esc(WEATHER[i][0]) + '</span></div>';
       });
+      S.sky = TripTicker.skyFrom(res[0]);
       S.weather = '<div class="w-full h-full flex justify-around items-center px-2">' + cells[0] + '<div class="w-px h-16 bg-blue-200"></div>' + cells[1] + '</div>';
       if (S.view === 'home' && S.ix) renderRotator();
     }).catch(function () { clearTimeout(t); });
@@ -1812,8 +1817,9 @@
       '<li>Room checks update on everyone\'s phone by themselves.</li>' +
       '<li>Give a Title: reward a student with a title for their app.</li>' +
       '<li>Share your bus\'s location with Mr. DiGaudio: a switch at the bottom of Home, off until you turn it on.</li>' +
+      '<li>The ticker has bus rivalries, the Bus Cup, riddles, On this day facts and park closures.</li>' +
       '<li>Alerts are gone. We use the Remind app for those now.</li></ul></div>';
-    h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0).</p></div>';
+    h += '<div class="bg-gray-50 border border-gray-100 rounded-2xl p-4"><p class="font-extrabold text-gray-800 mb-1">Credits</p><p class="text-[13px] font-medium text-gray-600 leading-relaxed">Part of Monumental Trip, developed by Mr. DiGaudio for the HMS DC Trip. Built on GitHub Pages and Google Apps Script and styled with Tailwind CSS. Icons by Font Awesome (CC BY 4.0). Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener" class="underline">Open-Meteo.com</a> (CC BY 4.0).</p></div>';
     h += '<div class="bg-slate-50 border border-slate-200 rounded-2xl p-4"><p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">' + ic('bug', 'text-slate-400') + ' Support &amp; Feedback</p><p class="text-[13px] font-medium text-slate-600 leading-relaxed mb-3">If something breaks, please let me know so I can fix it.</p>' +
       (mailHref(S.support) ? '<a href="' + esc(mailHref(S.support)) + '?subject=' + encodeURIComponent(document.title + ' Bug Report') + '" class="flex items-center justify-center gap-2 w-full bg-white text-slate-700 text-sm font-bold px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm active:bg-slate-100">' + ic('paper-plane', 'text-blue-500') + ' Report an Issue</a>' : '') + '</div>';
     h += '</div>';

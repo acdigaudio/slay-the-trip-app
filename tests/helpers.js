@@ -107,13 +107,14 @@ function makeServer(app, tabs, props, others) {
   // The trip settings, in the dashboard's spreadsheet: 'ROSTER' in others, or one whose Settings tab says what's in s.trip, such as { start: '6/7/2027', on: 'Yes' }
   const trip = {};
   const rosterId = vm.runInContext("typeof TRIP_SHEET_ID === 'string' ? TRIP_SHEET_ID : ''", ctx);
+  const tripTabs = (others || {})[rosterId] || {}; // more tabs for it, such as Ticker
   const settings = function () { return vm.runInContext('TRIP_SETTINGS', ctx).map(function (r) { return [r.row, trip[r.key] || '']; }); };
-  if (rosterId) books[rosterId] = books.ROSTER || bookOf(new Proxy((others || {})[rosterId] || {}, { get: function (t, n) { return n === 'Settings' && !t[n] ? settings() : t[n]; } }));
+  if (rosterId) books[rosterId] = books.ROSTER || bookOf(new Proxy(tripTabs, { get: function (t, n) { return n === 'Settings' && !t[n] ? settings() : t[n]; } }));
   const people = vm.runInContext("typeof PEOPLE_SHEETS === 'object' ? PEOPLE_SHEETS : null", ctx);
   if (people && !books[people.sorter]) books[people.sorter] = live({ Girls: students(false), Boys: students(true) });
   if (people && !books[people.portal]) books[people.portal] = live({ Chaperones: function () { return from.Chaperones; }, Itinerary: function () { return tabs.Itinerary; }, Bestow_Title: function () { return tabs.Bestow_Title; } });
   return {
-    tabs: tabs, props: props, rosterId: rosterId, trip: trip, mem: mem, ctx: ctx, mail: mail, posts: [],
+    tabs: tabs, props: props, rosterId: rosterId, trip: trip, tripTabs: tripTabs, mem: mem, ctx: ctx, mail: mail, posts: [],
     addBook: function (id, tabs) { books[id] = bookOf(tabs); },
     dropBook: function (id) { delete books[id]; },
     run: function (js) { return vm.runInContext(js, ctx); },
@@ -160,6 +161,7 @@ async function phone(browser, server, ok) {
   c.down = false; c.portal = false; c.wait = 0;
   c.servers = {}; // more scripts, by address, such as the games'
   c.weather = null; // answers for the weather, such as { temperature: 71.6, weathercode: 0 }
+  c.daily = undefined; // and for sunset and rain, such as { time: ['2030-06-03'], sunset: ['2030-06-03T20:31'], precipitation_probability_max: [70] }
   c.photos = null; // answers for the museums' photos
   await c.route(function (u) { return u.hostname !== 'localhost'; }, async function (r) {
     const u = r.request().url();
@@ -169,7 +171,7 @@ async function phone(browser, server, ok) {
     if (u === EXEC && c.portal) return r.fulfill({ contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>Hotel wifi</h1>' });
     if (u === EXEC) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: server.post(r.request().postData()) });
     if (c.servers[u] && r.request().method() === 'POST') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: c.servers[u].post(r.request().postData()) });
-    if (c.weather && /^https:\/\/api\.open-meteo\.com\//.test(u)) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current_weather: c.weather }) });
+    if (c.weather && /^https:\/\/api\.open-meteo\.com\//.test(u)) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current_weather: c.weather, daily: c.daily }) });
     if (c.photos && /ids\.si\.edu/.test(u)) return r.fulfill({ contentType: 'image/svg+xml', body: c.photos(u) });
     return r.abort();
   });

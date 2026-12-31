@@ -4,6 +4,8 @@
  *
  * To change the words, edit the lists below. Keep each message under 100 characters
  * (npm test checks). This repo is public: no student info, trip dates or schedule here.
+ * Messages for a certain date, and Mr. DiGaudio's live line, come from the Ticker tab in the
+ * Monumental Dashboard spreadsheet instead.
  */
 (function () {
   'use strict';
@@ -126,22 +128,78 @@
     'The US Capitol has 540 rooms and 658 windows.'
   ];
 
+  /*
+   * For long bus rides. The answer comes the next time around, and has to make sense by itself.
+   * Keep these out of DC Trivia and any other quiz in the apps.
+   */
+  const RIDDLES = [
+    ['I have cities but no houses, and rivers but no water. What am I?', 'A map! It has cities but no houses, and rivers but no water.'],
+    ['The more you take, the more you leave behind. What are they?', 'Footsteps! The more you take, the more you leave behind. Check your step count tonight.'],
+    ['What gets wetter the more it dries?', 'A towel! It gets wetter the more it dries.'],
+    ['What can travel all over the world while staying in one corner?', 'A stamp! It travels the world in the corner of an envelope.'],
+    ['What goes up but never comes down?', 'Your age! It only goes up.'],
+    ['What has a neck but no head?', 'A bottle! It has a neck but no head. Is yours full of water?'],
+    ['What has keys but can\'t open a single lock?', 'A piano! It has 88 keys, and none of them open a lock.'],
+    ['What belongs to you, but other people use it more than you do?', 'Your name! Other people say it more than you do.'],
+    ['Which building in any town has the most stories?', 'The library! It has the most stories. DC has the biggest library in the world.'],
+    ['What is full of holes but still holds water?', 'A sponge! It\'s full of holes and still holds water.'],
+    ['What has teeth but never bites?', 'A comb! It has teeth, but it never bites.'],
+    ['What can you catch but never throw?', 'A cold! You can catch it, but you can\'t throw it. Wash your hands.']
+  ];
+  const CHOICES = [
+    'Moon rock or Hope Diamond? You can only keep one. Discuss.',
+    'Live in the White House or live at the zoo? Discuss.',
+    'President for a day or astronaut for a day? You have to pick.',
+    'Window seat or aisle seat? Defend your answer.',
+    'Pet mammoth or pet dodo? Think about the cleanup.',
+    'Your face on the $1 bill or carved into a mountain?',
+    'Time travel to 1776 or to 2276? You can only bring one snack.',
+    'Pizza every day or tacos every day? No switching.',
+    'Fly like the Wright brothers or sail like the Pilgrims?',
+    'Lunch with Abigail Adams or lunch with Ben Franklin? Who\'s funnier?',
+    'Ride to DC on a horse or in a stagecoach? It takes more than a week.',
+    'Sleep in a museum or sleep in the Capitol? Bring a flashlight.'
+  ];
+  const TRUTHS = [
+    ['One is false: the Capitol dome is iron, Lincoln has 36 columns, DC is a state.', 'DC isn\'t a state. The Capitol dome really is made of iron.'],
+    ['One is false: the White House has 35 bathrooms, 28 fireplaces and a roller coaster.', 'No roller coaster at the White House. It does have a bowling alley!'],
+    ['One is false: in DC you can touch a Moon rock, see the Hope Diamond and climb a volcano.', 'There\'s no volcano in DC. The Moon rock is at Air and Space.'],
+    ['One is false: Hanover is older than the US, so is Alexandria, and DC is older than both.', 'DC is the youngest. Hanover is from 1727, Alexandria is from 1749, and DC is from 1790.'],
+    ['One is false: DC has its own flag, its own quarter and its own king.', 'DC has no king. Its quarter came out in 2009, with Duke Ellington on it.']
+  ];
+  // In turn: a riddle, a this or that, a riddle, two truths and a lie, and so on.
+  const FUN = [];
+  for (let i = 0; i < RIDDLES.length; i++) {
+    FUN.push(['Riddle', RIDDLES[i][0], 'Riddle answer', RIDDLES[i][1]]);
+    if (i % 2) FUN.push(['Two truths and a lie', TRUTHS[(i - 1) / 2 % TRUTHS.length][0], 'The lie was...', TRUTHS[(i - 1) / 2 % TRUTHS.length][1]]);
+    else FUN.push(['This or that', CHOICES[i], 'This or that', CHOICES[i + 1]]);
+  }
+
+  const WORDLY_GOAL = 1000; // puzzles all the buses solve together
+
   const GAMES = { Artsy: 'Artsy Idler', Artifact: 'Artifact Investigator', Trivia: 'DC Trivia', Wordly_Easy: 'Wordly Easy', Wordly_Medium: 'Wordly Medium', Wordly_Hard: 'Wordly Hard' };
 
   /*
-   * What plays at each time of day: [from this hour, the messages in order].
-   * "plan" is what's on now and what's next. "score" takes turns between players and buses.
+   * What plays at each time of day: [from this hour, the messages in order]. The live line always goes first.
+   *   plan    what's on now and what's next
+   *   fact    takes turns between the day's messages from the Ticker tab, rain or sunset, and a fact about the stop
+   *   score   takes turns between "buses" and the top players
+   *   buses   the top buses, the rivalries and the Bus Cup, one at a time
+   *   fun     riddles, this or that, and two truths and a lie
+   *   tip     becomes "fun" on the bus, or the rain chance on a wet day
+   *   recap   takes turns with the moon
+   * A slot with nothing to say is left out.
    */
   const DAY = [
     [0, ['late', 'plan', 'weather']],
-    [4, ['hello', 'weather', 'plan', 'fact', 'tip']],
-    [10, ['plan', 'fact', 'weather', 'score']],
-    [15, ['plan', 'players', 'buses', 'fact', 'weather']],
+    [4, ['hello', 'weather', 'plan', 'fact', 'tip', 'alert']],
+    [10, ['plan', 'score', 'fun', 'fact', 'weather', 'alert']],
     [21, ['night', 'weather', 'recap', 'players', 'buses', 'tomorrow']]
   ];
-  const QUIET = ['plan', 'fact', 'quiet', 'weather'];
+  const QUIET = ['plan', 'fact', 'quiet', 'weather', 'alert']; // no scores, jokes or messages from the tab, apart from the live line
   const BEFORE = ['countdown', 'weather', 'fact', 'players', 'buses', 'packing'];
-  const AFTER = ['home', 'weather', 'players', 'buses'];
+  const AFTER = ['home', 'today', 'weather', 'players', 'buses'];
+  const RIDE = /depart|\bbus(es)?\b|travel|\bride\b/i; // on the bus until the next thing on the itinerary
 
   // ------------------------------------------------------------ the itinerary
 
@@ -214,6 +272,141 @@
     return game === 'Artsy' ? '$' + short : short + ' pts';
   }
 
+  /** A crescent, a half moon and so on, or '' when there's none to see in the evening. Good to about a day. */
+  function moonOn(date) {
+    const month = 29.530588;
+    const age = ((Date.parse(date + 'T01:00:00Z') + 86400000 - Date.UTC(2000, 0, 6, 18, 14)) / 86400000) % month; // at about 9 PM in DC, since a new moon
+    return age < 1.5 ? '' : age < 6.4 ? 'crescent' : age < 8.4 ? 'half' : age < 13.3 ? 'nearly full' : age < 16.3 ? 'full' : '';
+  }
+
+  // What to add to the address when asking Open-Meteo for the weather in DC, for rain and sunset
+  const SKY = '&daily=sunset,precipitation_probability_max&timezone=America%2FNew_York&forecast_days=1';
+
+  /** What build needs to know about today's sky, from Open-Meteo's answer. Null if it isn't all there. */
+  function skyFrom(answer) {
+    const d = (answer && answer.daily) || {}, now = (answer && answer.current_weather) || {};
+    const sunset = /T(\d+):(\d+)/.exec(d.sunset && d.sunset[0]);
+    if (!sunset || !d.time) return null;
+    return { day: d.time[0], sunset: Number(sunset[1]) + sunset[2] / 60, rain: (d.precipitation_probability_max || [])[0] || 0, cloudy: now.weathercode >= 3 };
+  }
+
+  function clockText(hour) {
+    const m = Math.round(hour * 60);
+    return ((Math.floor(m / 60) + 11) % 12 + 1) + ':' + String(m % 60).padStart(2, '0');
+  }
+
+  function addDays(date, n) { return new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+
+  /**
+   * One line for each bus rivalry the scores allow, all of them true right now. Nobody is named for losing.
+   *   o   the same as for build      step  goes up now and then, to change the game
+   */
+  function rivalries(o, step, lastDay) {
+    const stats = o.stats || {};
+    const today = stats.day === o.date ? stats.buses || [] : []; // yesterday's "today" is wrong
+    const boards = {};
+    (o.scores || []).forEach(function (s) { if (GAMES[s.game] && (s.buses || []).length) boards[s.game] = s.buses; });
+    const mine = (String(o.bus == null ? '' : o.bus).match(/\d+/) || [''])[0];
+    const isMine = function (b) { return !!mine && String(b.bus) === mine; };
+    const say = function (text, label) { return { kind: 'rival', label: label || 'Bus rivalry', note: o.scoresNote || '', text: text }; };
+    const count = function (n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); };
+    /** The one bus with the most, or null for a tie or none. */
+    const top = function (list, field) {
+      const most = list.slice().sort(function (a, b) { return b[field] - a[field]; });
+      return most.length && most[0][field] > 0 && !(most[1] && most[1][field] === most[0][field]) ? most[0] : null;
+    };
+    const cup = stats.cup || { places: [], games: [] };
+
+    const lines = {
+      cup: function () {
+        const list = cup.places;
+        // The bus with the fewest points isn't listed, so no bus is last
+        const shown = list.slice(0, Math.min(3, list.length - 1)).filter(function (b) { return b.points > 0; });
+        return shown.length ? say(shown.map(function (b) { return 'Bus ' + b.bus + ' has ' + b.points; }).join(', ') + '.', 'Bus Cup') : null;
+      },
+      chase: function () {
+        const close = ['Trivia', 'Artsy', 'Artifact'].map(function (game) {
+          const list = boards[game] || [];
+          let best = null;
+          for (let i = 1; i < list.length; i++) {
+            const gap = list[i - 1].score - list[i].score;
+            const own = isMine(list[i]) || isMine(list[i - 1]);
+            if (!best || (own && !best.own) || (own === best.own && gap < best.gap)) best = { game: game, gap: gap, ahead: list[i - 1], behind: list[i], own: own };
+          }
+          return best;
+        }).filter(Boolean);
+        if (!close.length) return null;
+        const c = pick(close, step), name = GAMES[c.game], money = c.game === 'Artsy';
+        const every = { Trivia: 'Every question', Artifact: 'Every artifact', Artsy: 'Every sale' }[c.game] + ' counts!';
+        if (!c.gap) return say('Bus ' + c.ahead.bus + ' and Bus ' + c.behind.bus + ' are tied in ' + name + '. ' + every);
+        if (!money && c.gap <= 3) return say(count(c.gap, 'point') + (c.gap === 1 ? ' separates' : ' separate') + ' Bus ' + c.ahead.bus + ' and Bus ' + c.behind.bus + ' in ' + name + '. ' + every);
+        return say('Bus ' + c.behind.bus + ' needs ' + (money ? scoreText('Artsy', c.gap) : c.gap.toLocaleString('en-US') + ' points') + ' to catch Bus ' + c.ahead.bus + ' in ' + name + '.');
+      },
+      board: function () { return null; }, // the top buses in one game, from build
+      turnout: function () {
+        const b = today.filter(function (x) { return x.size && x.played / x.size >= 0.25; }).sort(function (x, y) { return y.played / y.size - x.played / x.size; })[0];
+        if (!b) return null;
+        return say(b.played === b.size ? 'All ' + b.size + ' on Bus ' + b.bus + ' have played today!'
+          : b.played + ' of ' + b.size + ' on Bus ' + b.bus + ' have played today. Can they get all ' + b.size + '?');
+      },
+      words: function () {
+        const levels = ['Wordly_Hard', 'Wordly_Medium', 'Wordly_Easy'].filter(function (g) { return boards[g]; });
+        if (!levels.length) return null;
+        const game = pick(levels, step), b = boards[game][0];
+        return say('Bus ' + b.bus + ' solves ' + GAMES[game] + ' in ' + (Math.round(b.score * 10) / 10) + ' guesses. Can ' + (isMine(b) ? 'any' : 'your') + ' bus beat that?');
+      },
+      hot: function () {
+        const b = top(today, 'trivia');
+        return b && say('Bus ' + b.bus + ' earned ' + count(b.trivia, 'trivia point') + ' today. Nobody earned more.');
+      },
+      versus: function () {
+        const buses = cup.places.map(function (b) { return String(b.bus); }).sort();
+        const me = mine && buses.indexOf(mine) !== -1 ? mine : buses[0];
+        const others = buses.filter(function (b) { return b !== me; });
+        if (!others.length) return null;
+        const them = pick(others, step);
+        let a = 0, b = 0, near = null;
+        cup.games.forEach(function (g) {
+          const x = g.buses[me], y = g.buses[them];
+          if (x === undefined || y === undefined) return;
+          const more = g.lower ? y - x : x - y; // above 0 when "me" is ahead
+          if (more > 0) a++; else if (more < 0) b++;
+          const gap = Math.abs(more) / (Math.max(Math.abs(x), Math.abs(y)) || 1);
+          if (!near || gap < near.gap) near = { gap: gap, name: g.game === 'Wordly' ? 'Wordly' : GAMES[g.game] };
+        });
+        if (!a && !b) return null;
+        const pair = 'Bus ' + me + ' vs. Bus ' + them + ': ';
+        if (a === b) return say(pair + 'ahead in ' + count(a, 'game') + ' each. ' + near.name + ' could break the tie.');
+        return say(pair + 'Bus ' + (a > b ? me : them) + ' is ahead in ' + Math.max(a, b) + ' of ' + cup.games.length + ' games.');
+      },
+      kind: function () {
+        const b = top(stats.buses || [], 'likes');
+        return b && b.likes > 1 ? say('Bus ' + b.bus + ' has liked ' + b.likes.toLocaleString('en-US') + ' pieces of other people\'s art. Kindest bus on the trip!') : null;
+      },
+      goal: function () {
+        const n = stats.solved || 0;
+        if (!n) return null;
+        const start = 'All buses together: ' + n.toLocaleString('en-US') + ' Wordly puzzles solved. ', goal = WORDLY_GOAL.toLocaleString('en-US');
+        return say(start + (n >= WORDLY_GOAL ? 'We passed ' + goal + '!' : 'Can we reach ' + goal + (lastDay ? ' today?' : ' by Thursday?')), 'Whole-trip goal');
+      },
+      perfect: function () {
+        const all = today.reduce(function (sum, b) { return sum + b.perfect; }, 0);
+        const b = top(today, 'perfect');
+        if (all < 2) return null;
+        return say(all + ' perfect trivia scores today' + (!b ? '. Nice work!' : b.perfect === all ? ', all from Bus ' + b.bus + '!' : ', and ' + b.perfect + ' came from Bus ' + b.bus + '.'));
+      }
+    };
+    return Object.keys(lines).map(function (k) { return k === 'board' ? 'board' : lines[k](); }).filter(Boolean);
+  }
+
+  /** Once the cup is over, the winner. */
+  function champion(stats) {
+    const cup = stats && stats.cup;
+    if (!cup || !cup.final || !cup.places.length || !cup.places[0].points) return null;
+    const won = cup.places.filter(function (b) { return b.points === cup.places[0].points; }).map(function (b) { return 'Bus ' + b.bus; });
+    return { kind: 'champion', label: 'Bus Cup', text: won.length === 1 ? won[0] + ' wins the Bus Cup with ' + cup.places[0].points + ' points! What a week.' : listOf(won) + ' share the Bus Cup! What a week.' };
+  }
+
   /**
    * The messages to show now, in order.
    *   audience   'student' or 'chaperone'
@@ -223,7 +416,11 @@
    *   events     [{ day: 0, time: '9:00 AM', item: '', bus: 'All' }]        bus   this person's bus
    *   scores     [{ game: 'Trivia', players: ['First place', ...], buses: [{ bus: '1', score: 40 }] }]
    *   scoresNote like 'as of 2:15 PM', when the scores aren't new
-   *   turn       goes up by one each time around, to change the fact and the game
+   *   stats      what the buses have done, and the Bus Cup. See busStats_ in Boards.js in slay-the-trip.
+   *   lines      rows of the Ticker tab: [{ live, on: '06-08' or '', label, text, who }]. See Ticker.js in slay-the-trip.
+   *   sky        today's { day: yyyy-mm-dd, sunset: 20.5, rain: 70, cloudy } or null
+   *   alerts     for chaperones: [{ day, park, text }]
+   *   turn       goes up by one each time around, to change the fact and the game. Start with firstTurn().
    * Each message has a kind, and a plan's time can be ''. 'weather' only marks where the app's own weather goes.
    */
   function build(o) {
@@ -241,6 +438,26 @@
     const next = today.filter(function (e) { return e.start > o.hour; });
     const done = today.filter(function (e) { return e.end <= o.hour; });
     const quiet = !!(now && now.stop && now.stop.quiet);
+    const latest = today.filter(function (e) { return e.start <= o.hour; }).pop();
+    const riding = !!latest && RIDE.test(latest.item);
+    const half = Math.floor(turn / 2), odd = turn % 2 === 1;
+
+    // The day's messages. A demo day shows that day's.
+    const factDay = (o.tripStart && onTrip ? addDays(o.tripStart, day) : o.date).slice(5);
+    const lines = (o.lines || []).filter(function (l) { return !l.who || l.who === o.audience; });
+    const live = lines.filter(function (l) { return l.live; }).map(function (l) { return { kind: 'live', label: l.label, text: l.text }; });
+    const dated = lines.filter(function (l) { return !l.live && (l.on ? l.on === factDay : onTrip); }).map(function (l) { return { kind: 'today', label: l.label, text: l.text }; });
+    const sky = o.sky && o.sky.day === o.date ? o.sky : {};
+    const rain = sky.rain >= 50 && o.hour >= 4 && o.hour < 18 ? { kind: 'rain', text: Math.round(sky.rain) + '% chance of rain today. Poncho time!' } : null;
+    const sunset = sky.sunset && o.hour >= 15 && o.hour < sky.sunset ? { kind: 'sunset', text: 'Sunset is at ' + clockText(sky.sunset) + ' tonight.' } : null;
+    function moon() {
+      const shape = o.hour >= 20.5 && o.hour < 23 && !sky.cloudy ? moonOn(o.date) : '';
+      return shape ? { kind: 'moon', text: 'There\'s a ' + shape + ' moon tonight. Can you find it' + (day === last ? '?' : ' over the monuments?') } : null;
+    }
+    function fun() {
+      const f = pick(FUN, half);
+      return { kind: 'fun', label: f[odd ? 2 : 0], text: f[odd ? 3 : 1] };
+    }
 
     // A place worth a fact: where they are, else the next one, else one from today or the trip.
     function factFrom() {
@@ -254,12 +471,14 @@
         (s.facts || s.lines).forEach(function (f) { pool.push({ kind: 'fact', label: s.name.replace(/^the /, ''), text: f }); });
       });
       if (!pool.length) DC_FACTS.forEach(function (f) { pool.push({ kind: 'fact', label: 'Did you know?', text: f }); });
-      return pick(pool, turn);
+      const extra = quiet ? [] : dated.concat(rain || [], sunset || [], onTrip && moon() || []);
+      if (!extra.length) return pick(pool, turn);
+      return odd ? pick(pool, half) : pick(extra, half);
     }
-    function scoresFrom(kind) {
+    function scoresFrom(kind, step) {
       const list = scores.filter(function (s) { return GAMES[s.game] && s[kind] && s[kind].length; });
       if (!list.length) return null;
-      const s = pick(list, turn);
+      const s = pick(list, step);
       const title = GAMES[s.game] + (kind === 'buses' ? ' bus leaders' : ' leaders');
       return {
         kind: kind, game: s.game, label: title, note: o.scoresNote || '',
@@ -268,13 +487,28 @@
         })
       };
     }
+    /** The champion, or one of the rivalries. The top buses in one game take a turn too. */
+    function busNews() {
+      const won = champion(o.stats);
+      if (won) return won;
+      const step = Math.floor(half / 10); // there are 10 kinds, so the game changes once they've all had a turn
+      const list = rivalries(o, step, day === last).map(function (x) { return x === 'board' ? scoresFrom('buses', step) : x; }).filter(Boolean);
+      return list.length ? pick(list, half) : null;
+    }
 
     const make = {
       weather: function () { return { kind: 'weather' }; },
       hello: function () { return { kind: 'hello', text: pick(HELLO[o.audience], day) }; },
       night: function () { return { kind: 'night', text: day === last ? NIGHT[o.audience][3] : pick(NIGHT[o.audience], day) }; },
       late: function () { return { kind: 'night', text: LATE[o.audience] }; },
-      tip: function () { return { kind: 'tip', text: pick(TIPS[o.audience], turn) }; },
+      tip: function () { return rain && !odd ? rain : riding ? fun() : { kind: 'tip', text: pick(TIPS[o.audience], turn) }; },
+      fun: fun,
+      today: function () { return dated.length ? pick(dated, turn) : null; },
+      alert: function () {
+        const list = o.audience === 'chaperone' ? (o.alerts || []).filter(function (a) { return a.day === o.date; }) : [];
+        const a = list.length ? pick(list, turn) : null;
+        return a && { kind: 'alert', label: a.park, text: a.text };
+      },
       quiet: function () { return { kind: 'quiet', text: QUIET_TIP }; },
       packing: function () { return until > 0 && until <= 21 ? { kind: 'tip', text: pick(PACKING, turn) } : null; },
       home: function () { return { kind: 'hello', text: HOME_AGAIN }; },
@@ -291,7 +525,8 @@
         });
       },
       recap: function () {
-        const names = stopNames(done);
+        const names = stopNames(done), sky = odd && moon();
+        if (sky) return sky;
         return names.length ? { kind: 'recap', label: 'Today', text: 'We visited ' + listOf(names) + '.' } : null;
       },
       tomorrow: function () {
@@ -301,22 +536,25 @@
         return { kind: 'tomorrow', label: 'Tomorrow', text: list[0].time + ', ' + list[0].item + '.' + (names.length ? ' Then ' + listOf(names) + '.' : '') };
       },
       fact: factFrom,
-      players: function () { return scoresFrom('players'); },
-      buses: function () { return scoresFrom('buses'); },
-      score: function () { return turn % 2 ? scoresFrom('buses') || scoresFrom('players') : scoresFrom('players') || scoresFrom('buses'); }
+      players: function () { return scoresFrom('players', half); },
+      buses: busNews,
+      score: function () { return odd ? scoresFrom('players', half) || busNews() : busNews() || scoresFrom('players', half); }
     };
 
     let names;
     if (quiet) names = QUIET;
     else if (onTrip) names = DAY.filter(function (d) { return o.hour >= d[0]; }).pop()[1];
     else names = day > last ? AFTER : BEFORE;
-    return [].concat.apply([], names.map(function (n) { return make[n](); })).filter(Boolean);
+    return live.concat.apply(live, names.map(function (n) { return make[n](); })).filter(Boolean);
   }
+
+  /** Where to start counting turns: a different place each time the app opens, and never on an answer. ms: the time now. */
+  function firstTurn(ms) { return 2 * (Math.floor(ms / 60000) % 5040); }
 
   /** How long a message stays up, in milliseconds, so there's time to read it. */
   function readingTime(text) { return Math.min(9000, Math.max(5000, 2000 + String(text).length * 60)); }
 
-  const api = { build: build, times: times, readingTime: readingTime };
-  if (typeof module !== 'undefined') module.exports = Object.assign(api, { words: { HELLO, NIGHT, LATE, TIPS, PACKING, QUIET_TIP, HOME_AGAIN, STOPS, DC_FACTS } });
+  const api = { build: build, times: times, readingTime: readingTime, firstTurn: firstTurn, SKY: SKY, skyFrom: skyFrom };
+  if (typeof module !== 'undefined') module.exports = Object.assign(api, { words: { HELLO, NIGHT, LATE, TIPS, PACKING, QUIET_TIP, HOME_AGAIN, STOPS, DC_FACTS, RIDDLES, CHOICES, TRUTHS } });
   else window.TripTicker = api;
 })();

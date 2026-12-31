@@ -344,7 +344,19 @@ function makeServer(props) {
   ok('until it\'s old', !/WASHINGTON DC/i.test(await ticks(p)));
   await p.close();
   await c.signal(true);
-  c.weather = null;
+  // ---- the Ticker tab, sunset and riddles
+  s.tripTabs.Ticker = [['When', 'Heading', 'Message', 'Who'], ['Now', 'From the front', 'Back by <b>2:15</b>!', ''], ['6/3', 'On this day in 1965', 'A spacewalk.', ''], ['', '', 'Staff only', 'Chaperones']]; s.fresh();
+  c.daily = { time: ['2030-06-03'], sunset: ['2030-06-03T20:31'], precipitation_probability_max: [10] };
+  p = await c.newPage(); await p.clock.install({ time: new Date('2030-06-03T17:00:00') }); await p.goto(home + '?k=' + ONE); await p.waitForTimeout(500);
+  said = '';
+  for (let i = 0; i < 4; i++) said += await ticks(p);
+  ok('the live line, with its heading, as text', /campaign From the front Back by <b>2:15<\/b>!/i.test(said), said);
+  ok('the day\'s messages, and sunset', /On this day in 1965 A spacewalk\./i.test(said) && /Sunset is at 8:31 tonight\./.test(said) && !/Staff only/.test(said), said);
+  ok('riddles and their answers', /(Riddle|This or that|Two truths and a lie) \S/i.test(said), said);
+  ok('App Info credits the weather', /Weather by Open-Meteo\.com/.test(await p.evaluate(function () { return document.getElementById('about-modal').textContent; })));
+  await p.close();
+  delete s.tripTabs.Ticker; s.fresh();
+  c.weather = null; c.daily = undefined;
 
   // ---- the itinerary follows the clock, with the chaperone app's timing
   const plans = s.tabs.Itinerary;

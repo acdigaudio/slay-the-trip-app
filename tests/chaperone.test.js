@@ -231,9 +231,22 @@ function makeServer() {
   await p.clock.setSystemTime(new Date('2027-06-01T16:30:00-04:00'));
   await watch(20);
   ok('scores show with no signal, with their time and names as text', /DC TRIVIA LEADERS AS OF TUE [^,]* 1\. Test <b>One<\/b>/i.test(seen.join()), seen);
-  s.run('Date.now = realNow'); s.expire(); s.mem.delete('scores');
   await c.signal(true);
   await p.close();
+  s.tripTabs.Ticker = [['When', 'Heading', 'Message', 'Who'], ['Now', 'From the front', 'Coffee in room <b>101</b>', 'Chaperones']];
+  s.tripTabs['Park Alerts'] = [['Checked', 'Park', 'Notice'], [new Date('2027-06-01T12:00:00-04:00'), 'Washington Monument', 'The elevator is closed']];
+  setClock('2027-06-01T12:30:00-04:00');
+  s.run('var RealDate = Date; Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(Date.now()); } }; Date.now = function () { return realNow() + shift; }');
+  s.mem.delete('scores');
+  p = await c.newPage();
+  await p.clock.install({ time: new Date('2027-06-01T12:30:00-04:00') });
+  await p.goto(home + '?k=' + PAT);
+  seen.length = 0;
+  await watch(24);
+  ok('the live line and park alerts', /From the front Coffee in room <b>101<\/b>/i.test(seen.join()) && /Washington Monument The elevator is closed/i.test(seen.join()), seen);
+  ok('and bus rivalries', /Bus rivalry|Bus Cup|bus leaders|Whole-trip/i.test(seen.join()), seen);
+  await p.close();
+  s.run('Date = RealDate; Date.now = realNow'); s.expire(); s.mem.delete('scores');
 
   // ---- scores come apart from everything else
   ok('a dose never waits for the scores', !('scores' in JSON.parse(s.post(JSON.stringify({ cred: { k: PAT }, req: { checkData: true, split: true } })))));
