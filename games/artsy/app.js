@@ -38,9 +38,13 @@
       });
   }
 
-// Configuration for Autosave
-const AUTOSAVE_INTERVAL_MS = 180000; // 3 minutes
+// Saving to the game's sheet, in case a player changes phones. The phone keeps its own copy every few seconds.
+// The sheet takes one save at a time, and all the apps share Google's limit, so these are few and spread out.
+const MINUTE = 60000;
 let autosaveTimer = null;
+function autosaveIn(ms) {
+    autosaveTimer = setTimeout(() => { autoSaveGame(); autosaveIn((10 + Math.random()) * MINUTE); }, ms);
+}
 
 function isCloudStateMoreAdvanced(cloudState, localState) {
     const cPrestige = cloudState.prestigeCount || 0;
@@ -789,7 +793,7 @@ function triggerQuiz() {
     ready(data, recent) {
       sheetPieces = data.mine;
       mergeCloudSave(data.save, recent);
-      if (!autosaveTimer) autosaveTimer = setInterval(autoSaveGame, AUTOSAVE_INTERVAL_MS + Math.random() * 30000);
+      if (!autosaveTimer) autosaveIn((2 + Math.random() * 4) * MINUTE); // sooner the first time, so a short visit is saved too
     },
     screen: () => ({
       record: state.lifetimePoints > 0 ? [['Stage', getStage().name], ['Points', formatNumber(state.points)]] : [],
