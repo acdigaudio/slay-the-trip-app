@@ -401,6 +401,15 @@ function makeStudent() {
   pause('Artsy', false);
   await f.locator('.play-button', { hasText: 'Check again' }).click();
   ok('and carries on after', await until(async function () { return await f.locator('.play-start').count() === 1; }, 5000));
+  const saves = function () { return S.Artsy.posts.filter(function (b) { return /"fn":"progress"/.test(b); }).length; };
+  const savedBefore = saves();
+  const wait = await inGame(function () {
+    const real = window.setTimeout, waits = [];
+    window.setTimeout = function (run, ms) { waits.push([run, ms]); };
+    try { autosaveIn(1); waits.shift()[0](); } finally { window.setTimeout = real; }
+    return waits.pop()[1] / 60000;
+  });
+  ok('it saves to the sheet by itself, then about 10 minutes later', wait >= 10 && wait <= 11 && await until(function () { return saves() > savedBefore; }, 5000), [wait, savedBefore, saves()]);
   await e.close();
 
   // ---------------------------------------------------------------- closed outside the trip
