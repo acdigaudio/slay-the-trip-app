@@ -34,7 +34,8 @@ function start(app) {
   s.boards = function () {
     s.newRun();
     if (app === 'Student') { s.mem.forEach(function (v, k) { if (/copy.*_leaderboards$/.test(k)) { const c = JSON.parse(v); c.at -= 400000; s.mem.set(k, JSON.stringify(c)); } }); s.mem.forEach(function (v, k) { if (/_failed$/.test(k)) s.mem.delete(k); }); return s.ctx.getGameLeaderboards_(); }
-    s.mem.delete('scores'); s.mem.delete('scores_busy');
+    if (s.mem.has('scores')) s.mem.set('scores', JSON.stringify(Object.assign(JSON.parse(s.mem.get('scores')), { at: 0 })));
+    s.mem.delete('scores_busy');
     return s.ctx.boards_();
   };
   return s;
@@ -67,6 +68,58 @@ const shown = {};
   ok(app + ': and so is a game nobody has played', s.boards().Wordly_Easy.length === 0);
 });
 ok('both apps show the same players in the same order', ['Trivia', 'Artsy', 'Artifact', 'Wordly_Easy', 'Wordly_Hard'].every(function (g) { return people(shown.Student[g]) === people(shown.Chaperone[g]); }));
+
+// ---- the bus rivalries and the Bus Cup
+const setTrip = function (s, tabs) { s.addBook(s.rosterId, Object.assign({ Settings: s.run('TRIP_SETTINGS').map(function (r) { return [r.row, { start: '6/7/2027', days: 4 }[r.key] || '']; }) }, tabs)); };
+const statsOf = function (app, s) { s.mem.delete('trip_settings'); s.mem.delete('trip_busy'); s.boards(); return app === 'Student' ? s.ctx.getGameLeaderboards_().stats : JSON.parse(s.mem.get('scores')).stats; };
+const both = {};
+['Student', 'Chaperone'].forEach(function (app) {
+  const s = start(app);
+  setTrip(s, {});
+  s.run('var realNow = Date.now, RealDate = Date, at = 0; Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }');
+  s.run('at = ' + Date.parse('2027-06-08T15:00:00-04:00'));
+  const trivia = ['Time', 'Name', 'Email', 'Score', 'Day', 'Answers'];
+  const quiz = function (day, email, score) { return ['2027-06-0' + day + 'T18:00:00Z', 'x', email, score, '', '["a","b","c"]']; };
+  s.addBook(s.id('Trivia'), { Scores: [trivia, quiz(7, 'one@example.org', 3), quiz(8, 'one@example.org', 3), quiz(8, 'two@example.org', 2), quiz(8, 'pat@example.org', 3)] });
+  s.addBook(s.id('Artsy'), { Scores: [['Time', 'Name', 'Email', 'Score', 'Title', 'Liked By'], ['2027-06-07T14:00:00Z', 'One', 'one@example.org', 5e6, 'Toast', 'one@example.org, two@example.org, THREE@example.org, pat@example.org']] });
+  s.addBook(s.id('Trail'), { Scores: [['Time', 'Name', 'Email', 'Completed'], ['2027-06-08T14:00:00Z', 'Three', 'three@example.org', true]] });
+  let t = statsOf(app, s);
+  both[app] = t;
+  ok(app + ': what each bus did today', JSON.stringify(t.buses) === JSON.stringify([{ bus: '1', size: 1, played: 1, trivia: 3, perfect: 1, likes: 0 }, { bus: '2', size: 2, played: 2, trivia: 2, perfect: 0, likes: 2 }]) && t.day === '2027-06-08', t);
+  // Trivia 6 to 1 for each student, art 5M to nothing, artifacts 15 to nothing, and Wordly (4+7+3+5)/4 to 2
+  ok(app + ': the Bus Cup', JSON.stringify(t.cup.places) === '[{"bus":"1","points":7},{"bus":"2","points":3}]' && !t.cup.final, t.cup);
+  ok(app + ': Wordly puzzles solved, not counting misses', t.solved === 4, t.solved);
+  ok(app + ': no emails', !/@/.test(JSON.stringify(t)));
+  const w = s.boards().Wordly_Easy_Buses;
+  ok(app + ': a missed puzzle counts as 7 in the bus average', w.map(function (b) { return b.bus + ':' + b.score + ':' + b.days; }).join() === '2:2:1,1:4.67:3', w);
+  s.run('at = ' + Date.parse('2027-06-10T21:00:00-04:00'));
+  s.addBook(s.id('Trivia'), { Scores: [trivia, quiz(7, 'one@example.org', 3), ['2027-06-10T20:59:00-04:00', 'x', 'two@example.org', 9, '', ''], ['2027-06-10T21:01:00-04:00', 'x', 'one@example.org', 90, '', '']] });
+  t = statsOf(app, s);
+  ok(app + ': the cup ends at 9 PM on the last day, and later scores don\'t count', t.cup.final && t.cup.games[0].buses['1'] === 3 && t.cup.games[0].buses['2'] === 4.5, t.cup);
+  s.run('SCORE_SHEETS.Artsy = "GONE"');
+  ok(app + ': if a game can\'t be read, the last numbers stay', JSON.stringify(statsOf(app, s)) === JSON.stringify(t));
+});
+ok('both apps work out the same numbers', JSON.stringify(both.Student) === JSON.stringify(both.Chaperone));
+
+// ---- the Ticker tab
+const TAB = [['When', 'Heading', 'Message', 'Who'], ['Now', 'From the front', 'Bus by 2:15!', ''], [new Date('2027-06-08T04:00:00Z'), 'On this day', 'Mail', ''], ['6/9', '', 'Horse', 'Students'], ['', 'Hanover', 'Old', 'chaperones'], ['Now', '', '', ''], ['soon', '', 'Lost', '']];
+['Student', 'Chaperone'].forEach(function (app) {
+  const s = start(app);
+  const lines = function () { s.mem.clear(); s.newRun(); return app === 'Student' ? s.ctx.getInitialPayload(key(1)).ticker.lines : s.ctx.sync({ k: key(9) }, { scoresOnly: true, health: null }).scores.lines; };
+  ok(app + ': no Ticker tab yet is fine', lines().length === 0 && !s.noted.some(function (n) { return /Ticker/.test(n); }), s.noted);
+  setTrip(s, { Ticker: TAB });
+  const got = lines();
+  ok(app + ': the messages, by day', got.length === 3 && got[0].live && got[0].text === 'Bus by 2:15!' && got[1].on === '06-08' && got[2].text === (app === 'Student' ? 'Horse' : 'Old'), got);
+  s.dropBook(s.rosterId);
+  ok(app + ': the last good ones stay if the tab can\'t be read', JSON.stringify(lines()) === JSON.stringify(got) && s.noted.some(function (n) { return /Read the Ticker tab/.test(n); }), s.noted);
+});
+{
+  const s = start('Chaperone');
+  const alerts = function () { s.mem.clear(); s.newRun(); return s.ctx.sync({ k: key(9) }, { scoresOnly: true, health: null }).scores.alerts; };
+  ok('no park alerts yet is fine', JSON.stringify(alerts()) === '[]');
+  setTrip(s, { 'Park Alerts': [['Checked', 'Park', 'Notice'], [new Date(), 'Washington Monument', 'The elevator is closed'], [new Date(Date.now() - 2 * 86400000), 'Lincoln Memorial', 'Old news'], ['', '', '']] });
+  ok('chaperones get today\'s park alerts', alerts().map(function (a) { return a.park; }).join() === 'Washington Monument', alerts());
+}
 
 let s = start('Student');
 Object.keys(s.run('SCORE_SHEETS')).forEach(function (g) { s.run('SCORE_SHEETS.' + g + ' = "GONE"'); });

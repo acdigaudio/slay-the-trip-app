@@ -507,6 +507,27 @@ function makeStudent() {
   ok('after that, everyone gets a set right away', Array.from({ length: 20 }, function () { return A.ask(ONE, 'artifacts'); }).every(function (r) { return r.ok && r.data.length >= 40; }) && siAsks === 0, siAsks);
   A.mem.delete('artifacts_picking');
   sets().forEach(function (k) { A.mem.set(k, JSON.stringify(Object.assign(JSON.parse(A.mem.get(k)), { at: 0 }))); });
+  // Notices from the parks, for the chaperones' ticker
+  {
+    const G = helpers.makeServer('ArtifactInvestigator', {}, { SI_API_KEY: 'k' }, {});
+    const book = {}; let asked = [], answer = { data: [
+      { parkCode: 'linc', title: 'Junior Ranger day', category: 'Information' }, { parkCode: 'thje', title: 'Restrooms closed', category: 'Information' },
+      { parkCode: 'wamo', title: 'Elevator  closed today', category: 'Park Closure' }, { parkCode: 'linc', title: 'Elevator closed today', category: 'Caution' }, { parkCode: 'yell', title: 'Bears', category: 'Danger' }] };
+    G.addBook(G.rosterId, book);
+    book.Settings = G.run('TRIP_SETTINGS').map(function (r) { return [r.row, '']; });
+    const problems = []; G.ctx.problem_ = function (w, x) { if (/park/.test(w)) problems.push(String(x)); };
+    G.ctx.UrlFetchApp = { fetchAll: function (q) { asked.push(q[0]); return [{ getResponseCode: function () { return answer ? 200 : 503; }, getContentText: function () { return JSON.stringify(answer); } }]; } };
+    const check = function () { G.mem.clear(); G.ctx.checkParks_(); G.ctx.checkParks_(); };
+    check();
+    ok('the parks aren\'t asked outside the trip', !asked.length);
+    book.Settings.forEach(function (r) { if (r[0] === 'Demo day') r[1] = 'Monday'; });
+    check();
+    const tab = (book['Park Alerts'] || []).map(function (r) { return r.slice(1).join(': '); }).filter(function (t) { return t !== ': '; });
+    ok('with a demo day they are, once', asked.length === 1 && asked[0].headers['X-Api-Key'] === 'k' && !/api_key|=k\b/.test(asked[0].url), asked);
+    ok('closures first, and only what matters', tab.join(' | ') === 'Park: Notice | Washington Monument: Elevator closed today | Jefferson Memorial: Restrooms closed', tab);
+    answer = null; check();
+    ok('if they don\'t answer, the game carries on and the dashboard hears', problems.length === 1 && /503/.test(problems[0]) && book['Park Alerts'][1][1] === 'Washington Monument', problems);
+  }
   const museums = A.ctx.UrlFetchApp;
   A.ctx.UrlFetchApp = { fetchAll: function (asks) { siAsks += asks.length; return asks.map(function () { return { getResponseCode: function () { return 429; }, getContentText: function () { return ''; } }; }); } };
   siAsks = 0;

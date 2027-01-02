@@ -13,7 +13,7 @@
  */
     const SERVER = String(window.PORTAL_SERVER || '').trim();
     const GAMES_NAME = 'Monumental Games'; // set by tools/build-brand.js
-    const APP_VERSION = '5.0'; // shown in App Info. Change it along with the What's new list in index.html
+    const APP_VERSION = '5.1'; // shown in App Info. Change it along with the What's new list in index.html
     const DATA_VERSION = 'v24'; // change this if the shape of the saved data changes
     let injectedKey = '';
     let studentData = {};
@@ -29,8 +29,8 @@
     let tickerItems = [];
     let tickerTimer;
     let tickerData = null; // the last scores this phone got
-    let weather = null;    // the last weather, as { at, dc, dcCode, hanover, hanCode }
-    let tickerTurn = 0;    // times around, so each one has a different fact and game
+    let weather = null;    // the last weather, as { at, dc, dcCode, hanover, hanCode, sky }
+    let tickerTurn = TripTicker.firstTurn(Date.now()); // goes up each time around, so each one has a different fact and game
 
     let batterySaverEnabled = safeStorageGet('hms_battery_saver') === 'true';
 
@@ -372,10 +372,11 @@ function loadWeather() {
     weatherTried = Date.now();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    Promise.all(['latitude=38.8951&longitude=-77.0364', 'latitude=42.1151&longitude=-70.8398'].map(place =>
-        fetch(WEATHER + place, { credentials: 'omit', signal: ctl.signal }).then(r => r.json()).then(r => r.current_weather)
-    )).then(([dc, hanover]) => {
-        const now = { at: Date.now(), dc: Math.round(dc.temperature), dcCode: dc.weathercode, hanover: Math.round(hanover.temperature), hanCode: hanover.weathercode };
+    Promise.all(['latitude=38.8951&longitude=-77.0364' + TripTicker.SKY, 'latitude=42.1151&longitude=-70.8398'].map(place =>
+        fetch(WEATHER + place, { credentials: 'omit', signal: ctl.signal }).then(r => r.json())
+    )).then(([here, home]) => {
+        const dc = here.current_weather, hanover = home.current_weather;
+        const now = { at: Date.now(), dc: Math.round(dc.temperature), dcCode: dc.weathercode, hanover: Math.round(hanover.temperature), hanCode: hanover.weathercode, sky: TripTicker.skyFrom(here) };
         if (isNaN(now.dc) || isNaN(now.hanover)) return;
         weather = now;
         safeStorageSet('hms_weather', JSON.stringify(weather));
@@ -455,7 +456,9 @@ function fillTicker() {
         tripStart: settings.tripStart, tripDay: tripDay,
         events: tripEvents(), bus: studentData.bus, scores: scores,
         scoresNote: old ? 'as of ' + new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '',
-        turn: tickerTurn++
+        stats: boards.stats, lines: tickerData && tickerData.lines,
+        sky: weather && weather.sky,
+        turn: tickerTurn
     }).map(tickerSlide).filter(Boolean);
 }
 
@@ -476,6 +479,8 @@ function tickerSlide(m) {
         plan: plan && [eventLook(m.item).icon, 'text-amber-500', { now: 'Now', next: 'Up next', later: 'Later' }[m.state]],
         fact: ['lightbulb', 'text-indigo-500', m.label], recap: ['map', 'text-emerald-600', m.label], tomorrow: ['schedule', 'text-sky-600', m.label],
         players: [{ Artsy: 'palette', Artifact: 'travel_explore', Trivia: 'quiz' }[m.game] || 'match_word', 'text-blue-600', m.label], buses: ['directions_bus', 'text-blue-600', m.label],
+        rival: ['directions_bus', 'text-blue-600', m.label], champion: ['trophy', 'text-amber-500', m.label], fun: ['extension', 'text-purple-600', m.label],
+        live: ['campaign', 'text-red-600', m.label], today: ['event', 'text-emerald-600', m.label], rain: ['umbrella', 'text-sky-600'], sunset: ['wb_twilight', 'text-orange-500'], moon: ['bedtime', 'text-indigo-500'],
         hello: ['wb_sunny', 'text-amber-500'], night: ['bedtime', 'text-indigo-500'], countdown: ['luggage', 'text-sky-600'], tip: ['info', 'text-blue-500'], quiet: ['account_balance', 'text-slate-400']
     }[m.kind];
     const words = plan ? (m.time ? m.time + ' · ' : '') + m.item : m.text;
@@ -498,7 +503,7 @@ function tickerSlide(m) {
             content.style.opacity = 0;
             content.style.transform = "translateY(5px)";
             tickerTimer = setTimeout(() => {
-                if (idx >= tickerItems.length) { idx = 0; fillTicker(); }
+                if (idx >= tickerItems.length) { idx = 0; tickerTurn++; fillTicker(); }
                 if (!tickerItems.length) { document.getElementById('ticker-widget').classList.add('hidden'); return; }
                 content.innerHTML = tickerItems[idx++];
                 

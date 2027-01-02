@@ -435,6 +435,19 @@ async function settings(browser) {
   await p.locator('#refresh').click();
   await p.waitForFunction(function () { return /isn't a Monday/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
   ok('it says what\'s wrong', /isn't a Monday/.test(await card.innerText()) && /"Trip on" can't be used/.test(await card.innerText()), await card.innerText());
+  // ---- the Ticker tab
+  s.addBook(s.rosterId, roster); s.mem.clear();
+  await p.click('button:has-text("Make the Ticker tab")');
+  await p.waitForFunction(function () { return /Messages on the Ticker tab/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
+  const made = roster.Ticker || [];
+  ok('a button makes the Ticker tab', made.length === 23 && made[0].join() === 'When,Heading,Message,Who' && made[1][0] === 'Now' && /^\d+\/\d+\/20\d\d$/.test(made[2][0]), made.slice(0, 3));
+  ok('every message in it fits, and has a real day', s.ctx.tickerState_().wrong.length === 0 && s.ctx.tickerState_().count === 21, s.ctx.tickerState_());
+  made[1][2] = 'Bus 3 sang the whole way'; made[3][0] = 'Tuesday'; made[4][2] = 'x'.repeat(101);
+  s.ctx.makeTicker();
+  ok('it never writes over the tab', roster.Ticker[1][2] === 'Bus 3 sang the whole way');
+  const state = s.ctx.tickerState_();
+  ok('it shows the live line, and what\'s wrong', state.live === 'Bus 3 sang the whole way' && state.wrong.length === 2 && /row 4: "Tuesday" isn't a date/.test(state.wrong[0]) && /row 5: the message is 101 characters/.test(state.wrong[1]), state);
+
   s.addBook(s.rosterId, {});
   await p.locator('#refresh').click();
   await p.waitForFunction(function () { return /has no Settings tab/.test(document.body.innerText); }, null, { timeout: 5000 }).catch(function () {});
