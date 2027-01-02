@@ -145,8 +145,8 @@ ok('at quiet stops only the live line shows', pool(1, 13.5, Object.assign({ sky:
 const riddle = function (t, more) { return one(at(1, 12.2, Object.assign({ turn: t }, more)), 'fun'); };
 ok('the answer comes the next time around', riddle(0).label === 'Riddle' && riddle(1).label === 'Riddle answer' && riddle(1).text === T.words.RIDDLES[0][1]);
 let paired = true; const labels = new Set(), told = new Set();
-for (let t = 0; t < 48; t += 2) { const q = riddle(t), a = riddle(t + 1); labels.add(q.label); told.add(q.text); told.add(a.text); if ((q.label === 'Riddle') !== (a.label === 'Riddle answer') || (q.label === 'Two truths and a lie') !== (a.label === 'The lie was...')) paired = false; }
-ok('all of them get a turn, with the right answers', paired && labels.size === 3 && told.size === T.words.RIDDLES.length * 2 + T.words.CHOICES.length + T.words.TRUTHS.length * 2, [Array.from(labels), told.size]);
+for (let t = 0; t < 400; t += 2) { const q = riddle(t), a = riddle(t + 1); labels.add(q.label); told.add(q.text); told.add(a.text); if ((q.label === 'Riddle') !== (a.label === 'Riddle answer') || (q.label === 'Two truths and a lie') !== (a.label === 'The lie was...')) paired = false; }
+ok('all of them get a turn, with the right answers, however many there are', !told.has(undefined) && paired && labels.size === 3 && told.size === T.words.RIDDLES.length * 2 + T.words.CHOICES.length + T.words.TRUTHS.length * 2, [Array.from(labels), told.size]);
 ok('the app never opens on an answer', [0, 61000, 1e12 + 59999, 1.9e12].every(function (ms) { return T.firstTurn(ms) % 2 === 0; }) && T.firstTurn(0) !== T.firstTurn(60000));
 ok('riddles on the morning ride, and tips at breakfast', one(at(0, 7), 'fun') && !one(at(0, 7), 'tip') && !one(at(1, 7.2), 'fun'), at(0, 7));
 

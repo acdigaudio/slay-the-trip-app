@@ -43,7 +43,7 @@
   };
   const LATE = {
     student: 'It\'s late! Tomorrow you will be glad if you go to sleep now.',
-    chaperone: 'Hope your hallway is quiet, thankfully overnight security it there.'
+    chaperone: 'Hope your hallway is quiet, thankfully overnight security is there.'
   };
   const TIPS = {
     student: [
@@ -160,12 +160,14 @@
     ['One is false: Hanover is older than the US, so is Alexandria, and DC is older than both.', 'DC is the youngest. Hanover is from 1727, Alexandria is from 1749, and DC is from 1790.'],
     ['One is false: DC has its own flag, its own quarter and its own king.', 'DC has no king. Its quarter came out in 2009, with Duke Ellington on it.']
   ];
-  // In turn: a riddle, a this or that, a riddle, two truths and a lie, and so on.
+  // In turn: a riddle, a this or that, a riddle, two truths and a lie, and so on. The lists can be any length.
   const FUN = [];
-  for (let i = 0; i < RIDDLES.length; i++) {
-    FUN.push(['Riddle', RIDDLES[i][0], 'Riddle answer', RIDDLES[i][1]]);
-    if (i % 2) FUN.push(['Two truths and a lie', TRUTHS[(i - 1) / 2 % TRUTHS.length][0], 'The lie was...', TRUTHS[(i - 1) / 2 % TRUTHS.length][1]]);
-    else FUN.push(['This or that', CHOICES[i], 'This or that', CHOICES[i + 1]]);
+  const riddles = RIDDLES.map(function (r) { return ['Riddle', r[0], 'Riddle answer', r[1]]; });
+  const truths = TRUTHS.map(function (t) { return ['Two truths and a lie', t[0], 'The lie was...', t[1]]; });
+  const choices = [];
+  for (let i = 0; i < CHOICES.length; i += 2) choices.push(['This or that', CHOICES[i], 'This or that', CHOICES[i + 1] || CHOICES[0]]);
+  while (riddles.length || truths.length || choices.length) {
+    [riddles, choices, riddles, truths].forEach(function (list) { if (list.length) FUN.push(list.shift()); });
   }
 
   const WORDLY_GOAL = 1000; // puzzles all the buses solve together
