@@ -17,13 +17,13 @@
     student: [
       'Good morning! Yes, it really is this early. Next stop: Washington, DC!',
       'Good morning, DC! Comfy shoes, water bottle, room key. Got all three?',
-      'Good morning! It\'s day 3. Your feet may have questions. Breakfast has answers.',
+      'Good morning! It\'s day 3. Have fun, take photos, and text home!',
       'Good morning! Last day. Check under the bed, in the shower and behind the curtain.'
     ],
     chaperone: [
       'Good morning, and thank you for doing this. Coffee is encouraged.',
       'Good morning! Busy day ahead. Stay hydrated!',
-      'Good morning! It\'s day 3, and they still have more energy than we do.',
+      'Good morning! It\'s day 3, have fun and take lots of photos!',
       'Good morning! Last day. Double check outlets and fridges!'
     ]
   };
@@ -43,15 +43,16 @@
   };
   const LATE = {
     student: 'It\'s late! Tomorrow you will be glad if you go to sleep now.',
-    chaperone: 'Hope your hallway is quiet.'
+    chaperone: 'Hope your hallway is quiet, thankfully overnight security it there.'
   };
   const TIPS = {
     student: [
       'Don\'t forget your water bottle! Pack light for walking around.',
+      'Text home every now and then, they will appreciate it.',
       'Tap refresh while you\'re on wifi, and today\'s plan is saved on your phone.'
     ],
     chaperone: [
-      'No signal? Your taps wait on your phone and send themselves later.',
+      'No signal? Taps wait on your phone and will send themselves later.',
       'Tap refresh while you\'re on wifi, before you head out for the day.'
     ]
   };
@@ -60,7 +61,7 @@
     'Packing tip: a portable charger makes you very popular.',
     'Packing tip: DC can be hot, and it can pour. Plan for both.'
   ];
-  const QUIET_TIP = 'This is a place to be quiet. Put your phone away and take your time.';
+  const QUIET_TIP = 'This is a place to be quiet. Please put your phone away and take your time.';
   const HOME_AGAIN = 'Welcome home! Thanks for a great trip.';
 
   /*
@@ -135,15 +136,12 @@
   const RIDDLES = [
     ['I have cities but no houses, and rivers but no water. What am I?', 'A map! It has cities but no houses, and rivers but no water.'],
     ['The more you take, the more you leave behind. What are they?', 'Footsteps! The more you take, the more you leave behind. Check your step count tonight.'],
-    ['What gets wetter the more it dries?', 'A towel! It gets wetter the more it dries.'],
     ['What can travel all over the world while staying in one corner?', 'A stamp! It travels the world in the corner of an envelope.'],
     ['What goes up but never comes down?', 'Your age! It only goes up.'],
     ['What has a neck but no head?', 'A bottle! It has a neck but no head. Is yours full of water?'],
     ['What has keys but can\'t open a single lock?', 'A piano! It has 88 keys, and none of them open a lock.'],
     ['What belongs to you, but other people use it more than you do?', 'Your name! Other people say it more than you do.'],
     ['Which building in any town has the most stories?', 'The library! It has the most stories. DC has the biggest library in the world.'],
-    ['What is full of holes but still holds water?', 'A sponge! It\'s full of holes and still holds water.'],
-    ['What has teeth but never bites?', 'A comb! It has teeth, but it never bites.'],
     ['What can you catch but never throw?', 'A cold! You can catch it, but you can\'t throw it. Wash your hands.']
   ];
   const CHOICES = [
@@ -151,18 +149,13 @@
     'Live in the White House or live at the zoo? Discuss.',
     'President for a day or astronaut for a day? You have to pick.',
     'Window seat or aisle seat? Defend your answer.',
-    'Pet mammoth or pet dodo? Think about the cleanup.',
     'Your face on the $1 bill or carved into a mountain?',
     'Time travel to 1776 or to 2276? You can only bring one snack.',
     'Pizza every day or tacos every day? No switching.',
-    'Fly like the Wright brothers or sail like the Pilgrims?',
-    'Lunch with Abigail Adams or lunch with Ben Franklin? Who\'s funnier?',
-    'Ride to DC on a horse or in a stagecoach? It takes more than a week.',
     'Sleep in a museum or sleep in the Capitol? Bring a flashlight.'
   ];
   const TRUTHS = [
     ['One is false: the Capitol dome is iron, Lincoln has 36 columns, DC is a state.', 'DC isn\'t a state. The Capitol dome really is made of iron.'],
-    ['One is false: the White House has 35 bathrooms, 28 fireplaces and a roller coaster.', 'No roller coaster at the White House. It does have a bowling alley!'],
     ['One is false: in DC you can touch a Moon rock, see the Hope Diamond and climb a volcano.', 'There\'s no volcano in DC. The Moon rock is at Air and Space.'],
     ['One is false: Hanover is older than the US, so is Alexandria, and DC is older than both.', 'DC is the youngest. Hanover is from 1727, Alexandria is from 1749, and DC is from 1790.'],
     ['One is false: DC has its own flag, its own quarter and its own king.', 'DC has no king. Its quarter came out in 2009, with Duke Ellington on it.']
