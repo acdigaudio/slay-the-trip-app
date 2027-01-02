@@ -522,9 +522,18 @@ function makeStudent() {
     ok('the parks aren\'t asked outside the trip', !asked.length);
     book.Settings.forEach(function (r) { if (r[0] === 'Demo day') r[1] = 'Monday'; });
     check();
-    const tab = (book['Park Alerts'] || []).map(function (r) { return r.slice(1).join(': '); }).filter(function (t) { return t !== ': '; });
+    const tab = (book['Park Alerts'] || []).map(function (r) { return r.slice(1, 3).join(': '); }).filter(function (t) { return t !== ': '; });
     ok('with a demo day they are, once', asked.length === 1 && asked[0].headers['X-Api-Key'] === 'k' && !/api_key|=k\b/.test(asked[0].url), asked);
     ok('closures first, and only what matters', tab.join(' | ') === 'Park: Notice | Washington Monument: Elevator closed today | Jefferson Memorial: Restrooms closed', tab);
+    const said = function (list) { return Array.from(G.ctx.usefulParks_(list.map(function (a) { return { parkCode: a[0], title: a[1], description: a[2] || '', category: a[3] || 'Information' }; })), function (n) { return n[0] + ': ' + n[1]; }); };
+    const monthly = said([['nama', 'Washington Monument closed one day each month for maintenance'], ['wamo', 'Washington Monument is closed for maintenance one day each month']]);
+    ok('a notice listed twice in other words shows once, under the memorial\'s name', monthly.join('|') === 'Washington Monument: Closed one day each month for maintenance', monthly);
+    const two = said([['wamo', 'Elevator closed', 'Back Monday.'], ['linc', 'Elevator closed', 'Back Friday.']]);
+    ok('two parks with the same trouble both show', two.join('|') === 'Washington Monument: Elevator closed: Back Monday.|Lincoln Memorial: Elevator closed: Back Friday.', two);
+    const lift = said([['thje', 'Jefferson Memorial elevator', '<p>The elevator&nbsp;is out of service until Jan. 15 at 9 a.m. daily. Call a ranger.</p>']]);
+    ok('a short title gets the first sentence of the details', lift[0] === 'Jefferson Memorial: Elevator: The elevator is out of service until Jan. 15 at 9 a.m. daily.', lift);
+    const long = said([['thje', 'Jefferson Memorial elevator', 'The elevator ' + 'stops and starts '.repeat(20)], ['whho', 'Temporary Closure of Park Areas, Jan. 1-3, 2027', 'Parts of the park will be closed ' + 'for a big event '.repeat(9)], ['linc', 'Lincoln and restrooms closed '.repeat(8)]]);
+    ok('notices stay under 100 letters, cut between words', long.every(function (t) { return t.replace(/^[^:]+: /, '').length < 100; }) && /(stops|and|starts)…$/.test(long[0]) && long[1] === 'White House: Temporary Closure of Park Areas, Jan. 1-3, 2027', long);
     answer = null; check();
     ok('if they don\'t answer, the game carries on and the dashboard hears', problems.length === 1 && /503/.test(problems[0]) && book['Park Alerts'][1][1] === 'Washington Monument', problems);
   }
